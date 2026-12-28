@@ -1,45 +1,57 @@
-# Mirava Surfhouse — website
-React + Vite, Tailwind, Three.js, GSAP/ScrollTrigger, Lenis, Lucide.
+# Mirava Surfhouse: website, booking and back office
+React + Vite, Tailwind, Three.js, GSAP/ScrollTrigger, Lenis. Server: Node, Express and SQLite (one file, no database to install).
 
 ## Run
+Needs Node 22.13 or newer.
+
     npm install
-    npm run dev       # local
-    npm run build     # output in dist/ (deploy to any HTTPS static host)
+    npm run dev                      # site, booking and back office, for development
+    npm run build && npm start       # production, http://localhost:8787
+    npm test                         # booking rules, payment, calendars, access
 
-## Fill in business details (src/config/site.js)
-- whatsappNumber: digits only, e.g. 2126XXXXXXXX. Until set, WhatsApp shows "Coming soon".
-- instagramUrl: official profile URL (shows "Coming soon" until set)
-- contactEmail: the inbox that receives every form. Set it here, or as VITE_CONTACT_EMAIL in .env
-  (copy .env.example).
+The back office is at `/admin`. Set `ADMIN_PASSWORD` in `.env`; otherwise a new password is printed in the terminal at each start.
+The guide for the team is [docs/guide-equipe.md](docs/guide-equipe.md) (French).
 
-## Forms: sent straight to your inbox
-Forms are delivered by FormSubmit (https://formsubmit.co): free, no account, no key.
-1. Set contactEmail.
-2. Send one message from the site. FormSubmit e-mails you a confirmation link: click it, once.
-3. From then on every message arrives in that inbox; "Reply" answers the visitor.
-To keep the address out of the page's code, use the alias FormSubmit gives you as contactEmail.
-Until contactEmail is set, the forms tell visitors that messages cannot be received yet.
+## Settings that live in `.env`
+Copy `.env.example` to `.env`; each line is explained there. Never commit `.env`.
 
-## How the page works
-- `src/sections/` one file per section, in page order in `src/App.jsx`.
-- `src/gl/` the WebGL layer: `water.js` (footage, waterline, underwater), `board.js` and
-  `boardShape.js` (the 3D board), `journey.js` (where the board is at each scroll position).
-- `src/lib/motion.js` smooth scroll, scroll scenes, reveals. `src/lib/marine.js` live surf data.
-- Layers: section backgrounds (z 0), WebGL canvas (z 1), content (z 2).
-- Tall sections hold a `position: sticky` scene; nothing is pinned by script.
-- Visitors with reduced motion, or without a usable GPU, get a static version of the same content.
+| What | Without it |
+|---|---|
+| `ADMIN_PASSWORD` | a new password at each start |
+| `SITE_URL` | required to go live |
+| `SMTP_*` | nothing is e-mailed; messages and bookings still reach the back office. Required to go live |
+| `CMI_*` | in live mode guests send a request, held 48 h, that the house confirms |
+| `WAVE_API_KEY` | the free Open-Meteo service, which is for non-commercial use only |
 
-## Content
-- Text in 3 languages (EN/FR/AR, RTL): src/i18n/content.js
-- Images: public/assets. Photos are labelled "Atmosphere image". Replace with official photos using the same file names.
-- Logo: mark.webp and word.webp are cut out of logo.png with a transparent background. Not recoloured.
+Everything else (rooms, prices, texts, photos, hours, rules, company details) is changed in the back office.
 
-## Live surf report
-Data from Open-Meteo, credited on the page. It works with no key and no account, but the free
-service is for non-commercial use only. Before the site starts taking guests:
-1. Subscribe to the API Standard plan at https://open-meteo.com/en/pricing (it includes the Marine API).
-2. Put the key you receive in .env as VITE_WAVE_API_KEY, then rebuild. The code switches servers by itself.
-The key is visible in the browser, as with any site without a server: watch usage in your Open-Meteo account.
+## Test mode and live mode
+The site starts in test mode with example rooms and prices, and a payment page where no money moves.
+The back office lists what is missing and refuses to go live until the required items are done.
+Test bookings never take places from real ones.
 
-## Not built yet
-Booking, payments, prices, room capacities. `src/Booking.jsx` and `src/data.js` are an earlier demo and are not used.
+## Hosting
+One Node process serves everything, so a static host is not enough (the site would show, but booking would be closed).
+Choose a host that runs Node with a **persistent disk**, and HTTPS in front. Behind a proxy set `TRUST_PROXY=1`.
+Run a single instance. All data is in `DATA_DIR` (default `data/`): database, uploaded photos, daily backups.
+Daily backups stay on the same disk and cover the database only, so also copy the whole `data/` folder elsewhere regularly.
+
+## Card payment (CMI)
+Set the client ID, the store key and `SITE_URL`. The CMI test gateway is used until `CMI_GATEWAY` is set to the live address.
+Give CMI the callback address `<SITE_URL>/api/pay/cmi/callback`. The signature is covered by automated tests, but the exchange
+has not been tried with real CMI credentials: make a test payment with theirs before opening.
+
+## Waves (Open-Meteo)
+1. Subscribe at https://open-meteo.com/en/pricing (the plan must include the Marine API).
+2. Put the key in `.env` as `WAVE_API_KEY` and restart. It stays on the server.
+
+## Airbnb, Booking.com, Hostelworld
+Back office, "Airbnb, Booking": calendars are exchanged by iCal links. Ours are read every 15 minutes; the platforms refresh on
+their own schedule, so a small risk of double booking remains. Hostelworld needs a channel manager.
+
+## Where things are
+- `src/sections/`, `src/gl/`: the home page and its 3D. `src/pages/`: the other pages. `src/booking/`: booking and the guest's own page. `src/admin/`: back office.
+- `src/i18n/`: original texts in three languages. Changes made in the back office are stored in the database and win over these.
+- `server/`: API, prices and availability (`bookings.js`), payment, mail, calendars, back office. `shared/`: rules used by both sides.
+- Reduced motion, or no usable GPU: visitors get a static version with the same content.
+- Not used any more: `src/Booking.jsx`, `src/data.js`, `src/components/{Hero,Sections,Gallery,Contact}.jsx`.
