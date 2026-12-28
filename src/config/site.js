@@ -7,6 +7,7 @@ export const SITE = {
   contactEmail: import.meta.env.VITE_CONTACT_EMAIL || '',
   mapsQuery: 'Tisaliouine, Tamraght, Aourir, Agadir, Morocco',
   coast: { lat: 30.51, lon: -9.7 }, // point just offshore, used for the live surf report
+  waveApiKey: import.meta.env.VITE_WAVE_API_KEY || '', // Open-Meteo key, needed once the site is commercial
 }
 export const hasWhatsApp = Boolean(SITE.whatsappNumber)
 export const waLink = (msg) => `https://wa.me/${SITE.whatsappNumber}?text=${encodeURIComponent(msg)}`

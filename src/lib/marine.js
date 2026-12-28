@@ -6,8 +6,11 @@ const KEY = "mirava-surf-report";
 const FRESH = 15 * 60 * 1000;
 const { lat, lon } = SITE.coast;
 const at = `latitude=${lat}&longitude=${lon}&timezone=Africa%2FCasablanca`;
-const MARINE = `https://marine-api.open-meteo.com/v1/marine?${at}&forecast_days=5&current=wave_height,wave_period,wave_direction,sea_surface_temperature&hourly=wave_height,wave_period,wave_direction`;
-const WEATHER = `https://api.open-meteo.com/v1/forecast?${at}&current=wind_speed_10m`;
+// Free without a key (non-commercial use only). With a key, the same data comes from the paid servers.
+const KEY_PARAM = SITE.waveApiKey ? `&apikey=${encodeURIComponent(SITE.waveApiKey)}` : "";
+const host = (name) => `https://${SITE.waveApiKey ? "customer-" : ""}${name}.open-meteo.com/v1`;
+const MARINE = `${host("marine-api")}/marine?${at}&forecast_days=5&current=wave_height,wave_period,wave_direction,sea_surface_temperature&hourly=wave_height,wave_period,wave_direction${KEY_PARAM}`;
+const WEATHER = `${host("api")}/forecast?${at}&current=wind_speed_10m${KEY_PARAM}`;
 
 const getJson = async (url) => {
   const r = await fetch(url, { signal: AbortSignal.timeout(12000) });
