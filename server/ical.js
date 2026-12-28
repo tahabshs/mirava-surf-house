@@ -1,0 +1,93 @@
+// Calendar links (iCal) with Airbnb and Booking.com: we read theirs, they read ours.
+import { randomBytes } from "node:crypto";
+import { all, get, insert, now, run, transaction } from "./db.js";
+import { freeUnits, takenByNight } from "./bookings.js";
+import { addDays, eachNight, isDate, todayInMorocco } from "../shared/stay.js";
+
+const compact = (d) => d.replaceAll("-", "");
+const calendar = (events) =>
+  ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Mirava Surfhouse//Booking//EN", "CALSCALE:GREGORIAN", ...events.flatMap((e) => [
+    "BEGIN:VEVENT", `UID:${e.uid}`, `DTSTAMP:${now().replace(/[-:]|\.\d+/g, "")}`, `DTSTART;VALUE=DATE:${compact(e.start)}`, `DTEND;VALUE=DATE:${compact(e.end)}`,
+    `SUMMARY:${e.summary}`, ...(e.location ? [`LOCATION:${e.location}`] : []), "END:VEVENT"]), "END:VCALENDAR", ""].join("\r\n");
+
+export const newToken = () => randomBytes(16).toString("hex");
+export const stayCalendar = (b) => calendar([{ uid: `${b.ref}@mirava`, start: b.arrival, end: b.departure, summary: `Mirava Surfhouse (${b.ref})`, location: "Tisaliouine\\, Tamraght\\, Agadir" }]);
+
+/** Nights when the room is full, for one channel. That channel's own bookings are left out so they never echo back. */
+export function exportFeed(token) {
+  const feed = get("SELECT * FROM feeds WHERE token=?", token);
+  if (!feed) return null;
+  const room = get("SELECT * FROM rooms WHERE id=?", feed.room_id);
+  const from = todayInMorocco();
+  const to = addDays(from, 540);
+  const taken = takenByNight(room.id, from, to, { exceptFeed: feed.id });
+  const events = [];
+  for (const d of eachNight(from, to)) {
+    if (room.active && room.units > (taken[d] || 0)) continue;
+    const last = events.at(-1);
+    if (last?.end === d) last.end = addDays(d, 1);
+    else events.push({ start: d, end: addDays(d, 1), uid: `full-${room.id}-${d}@mirava`, summary: "Not available" });
+  }
+  return calendar(events);
+}
+
+export function parseCalendar(source) {
+  if (!/BEGIN:VCALENDAR/i.test(source)) throw new Error("The link did not return a calendar");
+  const lines = source.replace(/\r?\n[ \t]/g, "").split(/\r?\n/);
+  const events = [];
+  let e = null;
+  for (const line of lines) {
+    if (/^BEGIN:VEVENT/i.test(line)) e = {};
+    else if (/^END:VEVENT/i.test(line)) {
+      if (isDate(e.start) && e.status !== "CANCELLED") {
+        if (!isDate(e.end) || e.end <= e.start) e.end = addDays(e.start, 1);
+        events.push({ uid: e.uid || `${e.start}-${e.end}`, start: e.start, end: e.end });
+      }
+      e = null;
+    } else if (e) {
+      const [, key, value] = line.match(/^([A-Z-]+)[^:]*:(.*)$/i) || [];
+      const day = value?.match(/^(\d{4})(\d\d)(\d\d)/);
+      if (/^DTSTART$/i.test(key) && day) e.start = day.slice(1, 4).join("-");
+      if (/^DTEND$/i.test(key) && day) e.end = day.slice(1, 4).join("-");
+      if (/^UID$/i.test(key)) e.uid = value.trim().slice(0, 300);
+      if (/^STATUS$/i.test(key)) e.status = value.trim().toUpperCase();
+    }
+  }
+  return events;
+}
+
+/**
+ * Replaces a feed's blocks with what the channel says now. An event that first appears on nights already
+ * full elsewhere is either our own booking coming back or a double booking: it is flagged, never counted.
+ */
+export function applyFeed(feed, events) {
+  const room = get("SELECT * FROM rooms WHERE id=?", feed.room_id);
+  const today = todayInMorocco();
+  transaction(() => {
+    const known = new Map(all("SELECT * FROM blocks WHERE feed_id=?", feed.id).map((b) => [`${b.uid}|${b.start}|${b.end}`, b]));
+    for (const e of events.filter((x) => x.end > today)) {
+      const key = `${e.uid}|${e.start}|${e.end}`;
+      if (known.delete(key)) continue;
+      const start = e.start < today ? today : e.start;
+      const echo = Number(eachNight(start, e.end).every((d) => freeUnits(room, d, addDays(d, 1)) === 0));
+      insert("blocks", { room_id: room.id, start: e.start, end: e.end, units: feed.units, reason: feed.channel, feed_id: feed.id, uid: e.uid, echo });
+    }
+    for (const old of known.values()) run("DELETE FROM blocks WHERE id=?", old.id);
+    run("UPDATE feeds SET last_sync=?, last_error=NULL WHERE id=?", now(), feed.id);
+  });
+}
+
+export async function syncFeeds(only) {
+  for (const feed of all("SELECT * FROM feeds WHERE url<>''").filter((f) => !only || f.id === only)) {
+    try {
+      const r = await fetch(feed.url, { signal: AbortSignal.timeout(20000), headers: { "User-Agent": "calendar-sync" } });
+      if (!r.ok) throw new Error(`The channel answered ${r.status}`);
+      const body = await r.text();
+      if (body.length > 5e6) throw new Error("Calendar is too large");
+      applyFeed(feed, parseCalendar(body));
+    } catch (error) {
+      // keep the last good copy: old blocks are safer than an empty calendar
+      run("UPDATE feeds SET last_error=? WHERE id=?", String(error.message).slice(0, 200), feed.id);
+    }
+  }
+}

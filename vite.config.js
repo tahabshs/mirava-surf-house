@@ -1,3 +1,24 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-export default defineConfig({ plugins: [react()] })
+
+/** `npm run dev` runs the booking server inside Vite, so one command starts everything. */
+const miravaServer = () => ({
+  name: 'mirava-server',
+  apply: 'serve',
+  async configureServer(server) {
+    const { createApp, startJobs } = await import('./server/app.js')
+    const app = createApp()
+    const stop = startJobs()
+    server.httpServer?.once('close', stop)
+    server.middlewares.use((req, res, next) => (/^\/(api|uploads|calendar)\//.test(req.url) ? app(req, res, next) : next()))
+  },
+  async transformIndexHtml(html, { originalUrl, path }) {
+    const { renderHtml } = await import('./server/site.js')
+    return renderHtml(html, originalUrl || path, 'http://localhost:5173')
+  },
+})
+
+export default defineConfig({
+  plugins: [react(), miravaServer()],
+  server: { watch: { ignored: ['**/data/**'] } },
+})
