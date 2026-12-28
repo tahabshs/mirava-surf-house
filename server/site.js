@@ -45,6 +45,7 @@ export function renderHtml(template, url, base) {
       ...LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${esc(base + pathTo(l, page))}" />`),
       `<link rel="alternate" hreflang="x-default" href="${esc(base + pathTo("en", page))}" />`,
     ] : []),
+    page === "" ? `<link rel="preload" as="image" href="/assets/poster.jpg" />` : "",
     `<meta property="og:title" content="${esc(title)}" /><meta property="og:description" content="${esc(description)}" /><meta property="og:type" content="website" /><meta property="og:image" content="${esc(base)}/assets/og.jpg" />`,
     page === "" ? `<script type="application/ld+json">${json({
       "@context": "https://schema.org", "@type": "LodgingBusiness", name: "MIRAVA Surfhouse", url: base, image: `${base}/assets/og.jpg`,

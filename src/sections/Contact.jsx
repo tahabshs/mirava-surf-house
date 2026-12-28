@@ -3,7 +3,8 @@ import { useT } from "../i18n/index.jsx";
 import { SITE, hasWhatsApp, waLink } from "../config/site.js";
 import { go } from "../lib/motion.js";
 import { Lines, Swash } from "../components/ui.jsx";
-import { LangSwitch } from "../components/Nav.jsx";
+import { LangSwitch, MORE } from "../components/Nav.jsx";
+import { Link } from "../router.jsx";
 import ContactForm from "../components/ContactForm.jsx";
 
 function Channel({ icon: Icon, label, text, href, soon }) {
@@ -34,6 +35,7 @@ export function Contact() {
               <Channel icon={MessageCircle} label={c.wa[0]} text={c.wa[1]} soon={c.soon} href={hasWhatsApp ? waLink(c.waMsg) : ""} />
               <Channel icon={Instagram} label={c.ig[0]} text={c.ig[1]} soon={c.soon} href={SITE.instagramUrl} />
             </div>
+            <p data-rise className="mt-10"><Link to="groups" className="link font-semibold">{t.contact.groups}</Link></p>
           </div>
           <div className="bg-ink p-6 sm:p-10"><ContactForm /></div>
         </div>
@@ -44,14 +46,15 @@ export function Contact() {
 
 export function Footer() {
   const { t } = useT();
-  const links = ["surf", "boards", "stay", "experiences", "gallery", "contact"];
   return (
     <footer className="gutter relative z-[2] bg-ink pb-24 pt-20 md:pb-10">
       <img src="/assets/word.webp" alt="Mirava Surfhouse" width="900" height="186" loading="lazy" className="mx-auto w-full max-w-[900px]" />
       <div className="mt-16 flex flex-col gap-8 md:flex-row md:items-end md:justify-between">
         <nav aria-label="Footer">
           <ul className="flex max-w-lg flex-wrap gap-x-6 gap-y-2">
-            {links.map((id) => <li key={id}><a href={"#" + id} onClick={go(id)} className="inline-block py-1 transition-colors hover:text-sun">{t.nav[id]}</a></li>)}
+            {MORE.map((p) => <li key={p}><Link to={p} className="inline-block py-1 transition-colors hover:text-sun">{t.pages[p]}</Link></li>)}
+            <li><a href="#gallery" onClick={go("gallery")} className="inline-block py-1 transition-colors hover:text-sun">{t.nav.gallery}</a></li>
+            <li><Link to="book" className="inline-block py-1 font-semibold text-sun">{t.nav.book}</Link></li>
           </ul>
         </nav>
         <LangSwitch className="-ms-1.5" />
@@ -59,12 +62,9 @@ export function Footer() {
       <div className="mt-8 flex flex-wrap justify-between gap-x-8 gap-y-2 text-sm text-foam/75">
         <p>© {new Date().getFullYear()} Mirava Surfhouse. {t.foot.rights}</p>
         <p>{t.loc.addr}</p>
-        {(SITE.legalUrl || SITE.privacyUrl) && (
-          <p className="flex gap-5">
-            {SITE.legalUrl && <a href={SITE.legalUrl} className="hover:text-sun">{t.foot.legal}</a>}
-            {SITE.privacyUrl && <a href={SITE.privacyUrl} className="hover:text-sun">{t.foot.privacy}</a>}
-          </p>
-        )}
+        <ul className="flex flex-wrap gap-x-5 gap-y-1">
+          {["terms", "cancellation", "privacy", "legal"].map((p) => <li key={p}><Link to={p} className="hover:text-sun">{t.pages[p]}</Link></li>)}
+        </ul>
       </div>
     </footer>
   );

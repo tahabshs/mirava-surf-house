@@ -8,6 +8,8 @@ export default {
       foam: '#E8F2EE',
       sun: '#FFB071',     // dawn sky in the footage
       ember: '#F2703D',
+      sand: '#EFE0C9',     // tadelakt in daylight, the inside of the house
+      clay: '#9C4124',     // terracotta
     },
     fontFamily: { sans: ['"Mona Sans Variable"', '"Alexandria Variable"', 'system-ui', 'sans-serif'] },
     transitionTimingFunction: { swell: 'cubic-bezier(.2,.8,.2,1)' },

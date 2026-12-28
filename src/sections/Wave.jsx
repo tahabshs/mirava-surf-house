@@ -1,6 +1,8 @@
 import { ArrowUpRight } from "lucide-react";
 import { useT } from "../i18n/index.jsx";
-import { go, sceneTimeline, useImmersive, useScene } from "../lib/motion.js";
+import { sceneTimeline, useImmersive, useScene } from "../lib/motion.js";
+import { photo } from "../lib/site.js";
+import { Link } from "../router.jsx";
 import { lerp, smooth, span } from "../lib/math.js";
 
 /** Edge of the breaking wave as a clip-path; x runs from 1.15 (off right) to -0.15 (off left). */
@@ -43,11 +45,11 @@ export default function Wave() {
           <h2 className="sr-only">{s.h.join(" ")}</h2>
           <div className="scene">
             <div data-frame className="absolute inset-0">
-              <img data-zoom src="/assets/q.jpg" alt="" className="absolute inset-0 h-full w-full object-cover will-change-transform" />
+              <img data-zoom src={photo("q")} alt="" className="absolute inset-0 h-full w-full object-cover will-change-transform" />
               <div className="absolute inset-0 bg-gradient-to-t from-ink/70 to-transparent to-60%" />
               <div data-edge className="absolute inset-0 bg-foam/80" />
               <div data-ride className="absolute inset-0">
-                <img data-zoom src="/assets/d.jpg" alt="" className="absolute inset-0 h-full w-full object-cover will-change-transform object-[42%_50%]" />
+                <img data-zoom src={photo("d")} alt="" className="absolute inset-0 h-full w-full object-cover will-change-transform object-[42%_50%]" />
                 <div className="absolute inset-0 bg-gradient-to-t from-ink/80 via-ink/10 to-transparent" />
               </div>
             </div>
@@ -57,7 +59,7 @@ export default function Wave() {
         </div>
       ) : (
         <div className="relative">
-          <img src="/assets/d.jpg" alt="" loading="lazy" className="h-[70vh] w-full object-cover" />
+          <img src={photo("d")} alt="" loading="lazy" className="h-[70vh] w-full object-cover" />
           <div className="absolute inset-0 bg-gradient-to-t from-ink to-transparent" />
           <h2 className="display h-xl gutter absolute inset-x-0 bottom-6">{s.h.map((l) => <span key={l} className="block">{l}</span>)}</h2>
         </div>
@@ -65,7 +67,7 @@ export default function Wave() {
       <div className="gutter relative z-[2] grid gap-14 pb-36 pt-20 md:pb-52 md:pt-32 lg:grid-cols-[1fr_1.6fr]">
         <div>
           <p data-rise className="max-w-sm text-xl leading-relaxed">{s.p}</p>
-          <a data-rise href="#contact" onClick={go("contact")} className="mt-7 inline-flex items-center gap-2 font-semibold text-sun"><span className="link">{t.nav.book}</span><ArrowUpRight size={18} className="rtl:-scale-x-100" /></a>
+          <Link data-rise to="surf" className="mt-7 inline-flex items-center gap-2 font-semibold text-sun"><span className="link">{t.nav.surfMore}</span><ArrowUpRight size={18} className="rtl:-scale-x-100" /></Link>
         </div>
         <ul className="grid gap-x-12 gap-y-10 sm:grid-cols-2">
           {s.items.map(([name, text], i) => (

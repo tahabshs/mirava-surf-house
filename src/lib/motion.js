@@ -3,6 +3,8 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
 import { useT } from "../i18n/index.jsx";
+import { navigate } from "../router.jsx";
+import { pathTo } from "../../shared/pages.js";
 
 gsap.registerPlugin(ScrollTrigger);
 ScrollTrigger.config({ ignoreMobileResize: true });
@@ -67,9 +69,12 @@ export function scrollToY(y, immediate = false) {
 
 export function goTo(id, immediate) {
   const el = document.getElementById(id);
-  if (!el) return;
+  if (!el) {
+    navigate(pathTo(document.documentElement.lang, "") + (id === "home" ? "" : "#" + id)); // a home section, asked for from another page
+    return;
+  }
   scrollToY(id === "home" ? 0 : el.getBoundingClientRect().top + window.scrollY, immediate);
-  history.replaceState(null, "", "#" + id);
+  history.replaceState(null, "", window.location.pathname + window.location.search + "#" + id);
 }
 
 /** Click handler for in-page links. */

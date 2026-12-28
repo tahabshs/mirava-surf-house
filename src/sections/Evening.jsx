@@ -1,6 +1,8 @@
 import gsap from "gsap";
 import { useT } from "../i18n/index.jsx";
 import { useScene } from "../lib/motion.js";
+import { isMood, photo } from "../lib/site.js";
+import { Link } from "../router.jsx";
 import { Lines } from "../components/ui.jsx";
 
 // bulbs hang on a parabola between two poles
@@ -48,15 +50,15 @@ export default function Evening() {
             <dl className="mt-14 space-y-9">
               {t.life.cols.map(([name, items], i) => (
                 <div key={name} data-rise style={{ "--i": i }} className="grid gap-2 sm:grid-cols-[13rem_1fr] sm:gap-8">
-                  <dt className="display h-md text-sun">{name}</dt>
+                  <dt className="display h-md text-sun"><Link to={["food", "rooftop", "beauty"][i]} className="link">{name}</Link></dt>
                   <dd className="text-lg leading-relaxed">{items.map((x) => <span key={x} className="block">{x}</span>)}</dd>
                 </div>
               ))}
             </dl>
           </div>
           <figure className="[perspective:1100px]">
-            <img data-photo src="/assets/s6.jpg" alt="" loading="lazy" decoding="async" width="736" height="552" className="w-full" />
-            <figcaption className="mt-5 text-sm text-foam/80">{t.gal.tag}</figcaption>
+            <img data-photo src={photo("s6")} alt="" loading="lazy" decoding="async" width="736" height="552" className="w-full" />
+            {isMood("s6") && <figcaption className="mt-5 text-sm text-foam/80">{t.gal.tag}</figcaption>}
           </figure>
         </div>
       </div>

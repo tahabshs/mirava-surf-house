@@ -3,6 +3,7 @@ import gsap from "gsap";
 import { ArrowDown } from "lucide-react";
 import { useT } from "../i18n/index.jsx";
 import { go, sceneTimeline, scrollToY, useImmersive, useScene, yAt } from "../lib/motion.js";
+import { useLink } from "../router.jsx";
 import { formatMetres } from "../lib/format.js";
 import { Button } from "../components/ui.jsx";
 
@@ -31,6 +32,7 @@ function HeroCopy({ surf }) {
   const { t, lang } = useT();
   const whole = lang === "ar";
   const h = t.hero;
+  const book = useLink("book");
   const dive = (e) => {
     e.preventDefault();
     const el = document.getElementById("home");
@@ -51,7 +53,7 @@ function HeroCopy({ surf }) {
               <strong dir="ltr" className="inline-block font-semibold text-sun">{formatMetres(surf.report.now.height, lang)}, {surf.report.now.water.toLocaleString(lang, { maximumFractionDigits: 0 })} °C</strong>
             </a>
           )}
-          <Button magnetic href="#contact" onClick={go("contact")}>{t.nav.book}</Button>
+          <Button magnetic {...book}>{t.nav.book}</Button>
           <a href="#manifesto" onClick={dive} className="inline-flex items-center gap-2 py-2 text-[15px] font-semibold"><span className="link">{h.dive}</span><ArrowDown size={17} /></a>
         </div>
       </div>

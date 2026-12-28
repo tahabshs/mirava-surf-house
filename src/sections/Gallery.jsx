@@ -1,19 +1,20 @@
 import { useState } from "react";
 import { useT } from "../i18n/index.jsx";
 import { sceneTimeline, scrollToY, useImmersive, useScene, yAt } from "../lib/motion.js";
+import { photo } from "../lib/site.js";
 import { clamp, span } from "../lib/math.js";
 import Lightbox from "../components/Lightbox.jsx";
 
 // x/y: offset from centre in % of the scene. ratio: width / height.
 const IMAGES = [
-  { src: "/assets/d.jpg", x: -21, y: -6, ratio: 16 / 9 },
-  { src: "/assets/s4.jpg", x: 24, y: 6, ratio: 3 / 4 },
-  { src: "/assets/s3.jpg", x: -25, y: 8, ratio: 3 / 4 },
-  { src: "/assets/poster.jpg", x: 20, y: -9, ratio: 16 / 9 },
-  { src: "/assets/s1.jpg", x: 27, y: 7, ratio: 3 / 4 },
-  { src: "/assets/s6.jpg", x: -20, y: -4, ratio: 4 / 3 },
-  { src: "/assets/s2.jpg", x: 23, y: 3, ratio: 9 / 16 },
-  { src: "/assets/q.jpg", x: 0, y: 0, ratio: 16 / 9 },
+  { src: photo("d"), x: -21, y: -6, ratio: 16 / 9 },
+  { src: photo("s4"), x: 24, y: 6, ratio: 3 / 4 },
+  { src: photo("s3"), x: -25, y: 8, ratio: 3 / 4 },
+  { src: photo("poster"), x: 20, y: -9, ratio: 16 / 9 },
+  { src: photo("s1"), x: 27, y: 7, ratio: 3 / 4 },
+  { src: photo("s6"), x: -20, y: -4, ratio: 4 / 3 },
+  { src: photo("s2"), x: 23, y: 3, ratio: 9 / 16 },
+  { src: photo("q"), x: 0, y: 0, ratio: 16 / 9 },
 ];
 const GAP = 900; // distance between photos, px
 const VIEW = 1000; // perspective

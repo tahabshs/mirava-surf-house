@@ -1,0 +1,42 @@
+/**
+ * Rooms, prices, texts and photos set in the back office. The server writes them into the page.
+ * When the site is hosted without its server, `online` is false and the bundled content is used.
+ */
+const EMPTY = {
+  mode: "test", payment: "request", rooms: [], activities: [], events: [], seasons: [], hasPromos: false,
+  rules: { minNights: 4, minNightsMoroccan: 2, depositPercent: 30, euroRate: 10.8, policy: [], requestHours: 48, idRetentionDays: 365 },
+  contact: {}, hours: {}, company: {}, texts: {}, photos: {},
+};
+const given = typeof window !== "undefined" ? window.__MIRAVA__ : null;
+export const site = { ...EMPTY, ...given, online: Boolean(given) };
+
+/** A picture by its slot name ("s1" is /assets/s1.jpg) unless the back office replaced it. */
+export const photo = (slot) => site.photos[slot] || `/assets/${slot}.jpg`;
+/** True while a slot still shows a mood image rather than a real photo of the house. */
+export const isMood = (slot) => !site.photos[slot];
+
+/** Copies `tree` with the back-office texts put in place. Keys look like "hero.h.0". */
+export function withTexts(tree, texts = {}, prefix = "") {
+  const visit = (node, path) => {
+    if (typeof node === "string") return texts[path] || node;
+    if (Array.isArray(node)) return node.map((x, i) => visit(x, `${path}.${i}`));
+    if (node && typeof node === "object") return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, visit(v, path ? `${path}.${k}` : k)]));
+    return node;
+  };
+  return visit(tree, prefix);
+}
+
+export class ApiError extends Error {
+  constructor(code, data = {}) { super(code); this.code = code; this.data = data; }
+}
+export async function api(path, { method, body, signal } = {}) {
+  const r = await fetch("/api" + path, {
+    method: method || (body ? "POST" : "GET"),
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body && JSON.stringify(body),
+    signal: signal ?? AbortSignal.timeout(20000),
+  }).catch((error) => { throw error.name === "AbortError" ? error : new ApiError("network"); });
+  const data = r.status === 204 ? null : await r.json().catch(() => null);
+  if (!r.ok || (data === null && r.status !== 204)) throw new ApiError(data?.error || "server", data || {});
+  return data;
+}

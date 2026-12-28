@@ -2,10 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { useT } from "../i18n/index.jsx";
 import { goTo, go, useScrollLock } from "../lib/motion.js";
+import { navigate, useLink } from "../router.jsx";
+import { pathTo } from "../../shared/pages.js";
 import { clamp } from "../lib/math.js";
 import { Button } from "./ui.jsx";
 
 const IDS = ["surf", "boards", "stay", "experiences", "gallery", "contact"];
+/** Pages beyond the home page, listed in the phone menu and the footer. */
+export const MORE = ["rooms", "surf", "experiences", "food", "beauty", "rooftop", "farm", "groups", "info"];
 
 export function LangSwitch({ className = "" }) {
   const { lang, setLang } = useT();
@@ -49,8 +53,10 @@ function SunDial() {
   );
 }
 
-export default function Nav() {
-  const { t } = useT();
+/** `page` is empty on the home page, where the bar starts transparent over the film. */
+export default function Nav({ page = "" }) {
+  const { t, lang } = useT();
+  const book = useLink("book");
   const [solid, setSolid] = useState(false);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState("");
@@ -94,7 +100,7 @@ export default function Nav() {
 
   return (
     <>
-      <header className={`fixed inset-x-0 top-0 z-50 transition-colors duration-500 ${solid || open ? "bg-ink" : ""}`}>
+      <header className={`fixed inset-x-0 top-0 z-50 transition-colors duration-500 ${solid || open || page ? "bg-ink" : ""}`}>
         <nav aria-label="Main" className="gutter flex h-[72px] items-center justify-between gap-6">
           <a href="#home" onClick={open ? fromMenu("home") : go("home")} aria-label="Mirava Surfhouse" className="flex items-center gap-3">
             <img src="/assets/mark.webp" alt="" width="580" height="328" className="h-9 w-auto" />
@@ -115,9 +121,9 @@ export default function Nav() {
             ))}
           </ul>
           <div className="flex items-center gap-4">
-            <SunDial />
+            {!page && <SunDial />}
             <LangSwitch className="hidden lg:flex" />
-            <Button href="#contact" onClick={open ? fromMenu("contact") : go("contact")} className="!px-5 !py-2.5 text-sm">{t.nav.book}</Button>
+            {page !== "book" && <Button {...book} className="!px-5 !py-2.5 text-sm">{t.nav.book}</Button>}
             <button ref={toggle} type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="mobile-menu" aria-label={open ? t.close : t.menu} className="-me-2 grid h-11 w-11 place-items-center lg:hidden">
               {open ? <X size={24} /> : <Menu size={24} />}
             </button>
@@ -127,7 +133,14 @@ export default function Nav() {
       <div id="mobile-menu" inert={open ? undefined : ""} className={`gutter fixed inset-0 z-40 flex flex-col justify-between overflow-y-auto bg-ink pb-8 pt-28 transition-[clip-path] duration-700 ease-swell lg:hidden ${open ? "[clip-path:ellipse(150%_120%_at_50%_0%)]" : "[clip-path:ellipse(150%_0%_at_50%_0%)]"}`}>
         <ul className="space-y-1">
           {IDS.map((id) => (
-            <li key={id}><a href={"#" + id} onClick={fromMenu(id)} className="display block py-2 text-4xl">{t.nav[id]}</a></li>
+            <li key={id}><a href={"#" + id} onClick={fromMenu(id)} className="display block py-1.5 text-3xl">{t.nav[id]}</a></li>
+          ))}
+        </ul>
+        <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-1 text-foam/85">
+          {MORE.map((p) => (
+            <li key={p}>
+              <a href={pathTo(lang, p)} onClick={(e) => { e.preventDefault(); setOpen(false); navigate(pathTo(lang, p)); }} aria-current={page === p ? "page" : undefined} className="inline-block py-1.5 aria-[current]:text-sun">{t.pages[p]}</a>
+            </li>
           ))}
         </ul>
         <LangSwitch className="-ms-1.5 mt-8 text-base" />

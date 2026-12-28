@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n/index.jsx";
 import { sceneTimeline, scrollToY, useImmersive, useScene, yAt } from "../lib/motion.js";
+import { photo } from "../lib/site.js";
 import { clamp, smooth } from "../lib/math.js";
 import { Swash } from "../components/ui.jsx";
 
@@ -25,11 +26,11 @@ function OpenAirCinema({ playing }) {
 }
 
 const SHOTS = [
-  { src: "/assets/s1.jpg", pos: "50% 70%" },
-  { src: "/assets/s3.jpg", pos: "50% 55%" },
-  { src: "/assets/poster.jpg", pos: "60% 50%" },
+  { src: photo("s1"), pos: "50% 70%" },
+  { src: photo("s3"), pos: "50% 55%" },
+  { src: photo("poster"), pos: "60% 50%" },
   { cinema: true },
-  { src: "/assets/s6.jpg", pos: "40% 50%" },
+  { src: photo("s6"), pos: "40% 50%" },
 ];
 
 const Shot = ({ shot, playing }) =>
