@@ -1,0 +1,115 @@
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { api } from "../lib/site.js";
+
+/* Back-office words live beside their use: tr("English", "Français"). */
+export const Admin = createContext(null);
+export const useAdmin = () => useContext(Admin);
+export const useTr = () => { const { lang } = useAdmin(); return useCallback((en, fr) => (lang === "fr" ? fr : en), [lang]); };
+
+export const call = (path, method, body) => api("/admin" + path, { method, body });
+export const mad = (n) => `${(n || 0).toLocaleString("fr-FR")} MAD`;
+export const shortDate = (d, lang) => new Date(d.slice(0, 10) + "T00:00:00Z").toLocaleDateString(lang === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+export const nameOf = (v, lang) => v?.[lang] || v?.fr || v?.en || "";
+
+/** Loads one address and keeps it: [data, reload, setData]. */
+export function useLoad(path) {
+  const { say } = useAdmin();
+  const [data, setData] = useState(null);
+  const reload = useCallback(() => call(path).then(setData, say), [path, say]);
+  useEffect(() => { reload(); }, [reload]);
+  return [data, reload, setData];
+}
+
+const TONE = { main: "bg-ink text-white hover:bg-glass", plain: "border border-ink/30 bg-white hover:border-ink", danger: "border border-clay text-clay hover:bg-clay hover:text-white" };
+export const Btn = ({ tone = "main", className = "", ...p }) => <button type="button" className={`rounded px-3.5 py-2 text-sm font-semibold transition-colors disabled:opacity-45 ${TONE[tone]} ${className}`} {...p} />;
+export const Head = ({ title, children }) => <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">{title}</h1><div className="flex flex-wrap gap-2">{children}</div></div>;
+export const Box = ({ title, children, className = "" }) => <section className={`rounded bg-white p-5 ${className}`}>{title && <h2 className="mb-3 font-bold">{title}</h2>}{children}</section>;
+export const Empty = ({ children }) => <p className="py-6 text-ink/75">{children}</p>;
+
+const STATUS = { confirmed: ["Confirmed", "Confirmée", "bg-glass text-white"], pending: ["Awaiting payment", "Paiement en attente", "bg-sun"], requested: ["To confirm", "À confirmer", "bg-ember"], cancelled: ["Cancelled", "Annulée", "bg-ink/15"], expired: ["Expired", "Expirée", "bg-ink/15"] };
+export const STATUSES = Object.keys(STATUS);
+export function Status({ value }) {
+  const tr = useTr();
+  const [en, fr, tone] = STATUS[value];
+  return <span className={`inline-block whitespace-nowrap rounded px-2 py-0.5 text-xs font-bold ${tone}`}>{tr(en, fr)}</span>;
+}
+export const useStatusName = () => { const tr = useTr(); return (s) => tr(STATUS[s][0], STATUS[s][1]); };
+
+export const inputClass = "w-full rounded border border-ink/30 bg-white px-3 py-2 text-[15px] focus:border-ink focus:outline-none focus:ring-2 focus:ring-sun";
+/**
+ * One field, drawn from a description:
+ * { k, label, type: text | area | number | date | bool | select | i18n | i18nArea, options, hint, empty }
+ */
+export function Field({ f, value, onChange, bad }) {
+  const id = "a-" + f.k;
+  if (f.type === "bool") return <label className="flex items-center gap-2.5 self-end py-2"><input type="checkbox" checked={Boolean(value)} onChange={(e) => onChange(e.target.checked)} className="h-5 w-5 accent-ink" />{f.label}</label>;
+  const cls = `${inputClass} ${bad ? "!border-clay ring-2 ring-clay/40" : ""}`;
+  const control = f.type === "select" ? (
+    <select id={id} value={value ?? ""} onChange={(e) => onChange(typeof f.options[0]?.[0] === "number" ? Number(e.target.value) : e.target.value)} className={cls}>{f.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+  ) : f.type?.startsWith("i18n") ? (
+    <div className="grid gap-2 md:grid-cols-3">
+      {["fr", "en", "ar"].map((l) => {
+        const Tag = f.type === "i18nArea" ? "textarea" : "input";
+        return <Tag key={l} aria-label={`${f.label} ${l}`} placeholder={l.toUpperCase()} dir={l === "ar" ? "rtl" : "ltr"} rows={Tag === "textarea" ? 3 : undefined} value={value?.[l] || ""} onChange={(e) => onChange({ ...value, [l]: e.target.value })} className={cls} />;
+      })}
+    </div>
+  ) : f.type === "area" ? <textarea id={id} rows="3" value={value ?? ""} onChange={(e) => onChange(e.target.value)} className={cls} />
+    : <input id={id} type={f.type || "text"} step={f.step} value={value ?? ""} onChange={(e) => onChange(f.type === "number" && e.target.value !== "" ? Number(e.target.value) : e.target.value)} className={cls} />;
+  return (
+    <div className={f.wide || f.type?.startsWith("i18n") || f.type === "area" ? "sm:col-span-full" : ""}>
+      <label htmlFor={f.type?.startsWith("i18n") ? undefined : id} className="mb-1 block text-sm font-semibold">{f.label}</label>
+      {control}
+      {f.hint && <p className="mt-1 text-xs text-ink/75">{f.hint}</p>}
+    </div>
+  );
+}
+
+/** List, add, change and delete the rows of one table. `line` draws a row; `extra` adds controls to the form. */
+export function Table({ name, fields, blank, line, title, intro, onChange, extra }) {
+  const tr = useTr();
+  const { say } = useAdmin();
+  const [rows, , setRows] = useLoad("/" + name);
+  const [open, setOpen] = useState(null);
+  const [bad, setBad] = useState("");
+  if (!rows) return null;
+  const done = (next) => { setRows(next); setOpen(null); setBad(""); say(tr("Saved", "Enregistré"), true); onChange?.(); };
+  const save = (e) => { e.preventDefault(); call(`/${name}${open.id ? "/" + open.id : ""}`, open.id ? "PUT" : "POST", open).then(done, (error) => { setBad(error.data?.field || ""); say(error); }); };
+  const remove = () => { if (window.confirm(tr("Delete for good?", "Supprimer définitivement ?"))) call(`/${name}/${open.id}`, "DELETE").then(done, say); };
+  return (
+    <div>
+      <Head title={title}><Btn onClick={() => { setBad(""); setOpen({ ...blank }); }}>{tr("Add", "Ajouter")}</Btn></Head>
+      {intro && <p className="-mt-3 mb-5 max-w-3xl text-ink/85">{intro}</p>}
+      {open && (
+        <form onSubmit={save} className="mb-6 rounded border-2 border-ink bg-white p-5">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{fields.filter((f) => !f.when || f.when(open)).map((f) => <Field key={f.k} f={f} value={open[f.k]} bad={bad === f.k} onChange={(v) => setOpen((o) => ({ ...o, [f.k]: v }))} />)}</div>
+          {extra?.(open, setOpen)}
+          <div className="mt-5 flex flex-wrap gap-2"><Btn type="submit">{tr("Save", "Enregistrer")}</Btn><Btn tone="plain" onClick={() => setOpen(null)}>{tr("Close", "Fermer")}</Btn>{open.id && <Btn tone="danger" className="ms-auto" onClick={remove}>{tr("Delete", "Supprimer")}</Btn>}</div>
+        </form>
+      )}
+      {rows.length ? <ul className="divide-y divide-ink/15 rounded bg-white">{rows.map((r) => <li key={r.id}><button type="button" onClick={() => { setBad(""); setOpen(r); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="flex w-full flex-wrap items-center gap-x-6 gap-y-1 px-5 py-3.5 text-start hover:bg-sun/25">{line(r)}</button></li>)}</ul> : <Empty>{tr("Nothing here yet.", "Rien pour l’instant.")}</Empty>}
+    </div>
+  );
+}
+
+/** Shrinks a picture in the browser before sending it: phones take photos far larger than a page needs. */
+export async function uploadPhoto(file) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
+  const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(bitmap.width * scale), height: Math.round(bitmap.height * scale) });
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((r) => canvas.toBlob(r, "image/webp", 0.84));
+  const r = await fetch("/api/admin/photos", { method: "POST", headers: { "Content-Type": blob.type }, body: blob });
+  if (!r.ok) throw Object.assign(new Error("image"), { code: "image" });
+  return (await r.json()).url;
+}
+export function PhotoButton({ onDone, children }) {
+  const { say } = useAdmin();
+  const [busy, setBusy] = useState(false);
+  const pick = async (e) => {
+    const files = [...e.target.files];
+    e.target.value = "";
+    setBusy(true);
+    try { for (const f of files) await onDone(await uploadPhoto(f)); } catch { say({ code: "image" }); } finally { setBusy(false); }
+  };
+  return <label className={`inline-block cursor-pointer rounded border border-ink/30 bg-white px-3.5 py-2 text-sm font-semibold hover:border-ink ${busy ? "opacity-50" : ""}`}>{busy ? "…" : children}<input type="file" accept="image/*" multiple disabled={busy} onChange={pick} className="sr-only" /></label>;
+}
