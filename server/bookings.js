@@ -2,7 +2,7 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { all, get, insert, now, run, settings, transaction, update } from "./db.js";
 import { env } from "./env.js";
-import { mailBooking } from "./mail.js";
+import { mailBooking, mailStatus } from "./mail.js";
 import { addDays, eachNight, isDate, MAX_GUESTS, MAX_NIGHTS, nightPrice, nightsBetween, refundPercent, todayInMorocco, unitsNeeded } from "../shared/stay.js";
 
 /** An error the page can explain to the guest. */
@@ -208,6 +208,7 @@ export function guestView(b) {
     nights: nightsBetween(b.arrival, b.departure), guests: b.guests, units: b.units, roomId: b.room_id, name: b.name, email: b.email, lines: b.lines,
     total: b.total, dueNow: b.due_now, paid: b.paid, refundDue: b.refund_due, holdUntil: b.hold_until, payment: paymentMethod(),
     refund: refundFor(b), canCancel: ["pending", "requested", "confirmed"].includes(b.status) && live && b.arrival > todayInMorocco(),
+    emailed: Boolean(b.email) && mailStatus().configured,
     checkedIn: Boolean(get("SELECT id FROM checkins WHERE booking_id=?", b.id)),
   };
 }
