@@ -1,0 +1,83 @@
+import { Instagram, MessageCircle } from "lucide-react";
+import { useT } from "../i18n/index.jsx";
+import { SITE, hasWhatsApp, waLink } from "../config/site.js";
+import { go } from "../lib/motion.js";
+import { Lines, Swash } from "../components/ui.jsx";
+import { LangSwitch } from "../components/Nav.jsx";
+import ContactForm from "../components/ContactForm.jsx";
+
+function Channel({ icon: Icon, label, text, href, soon }) {
+  const Tag = href ? "a" : "div";
+  return (
+    <Tag {...(href && { href, target: "_blank", rel: "noopener noreferrer" })} className="flex items-center gap-4">
+      <Icon size={24} aria-hidden="true" />
+      <span>
+        <span className={`block text-xl font-semibold ${href ? "link w-fit" : ""}`}>{label}</span>
+        <span className="text-foam/90">{href ? text : soon}</span>
+      </span>
+    </Tag>
+  );
+}
+
+export function Contact() {
+  const { t } = useT();
+  const c = t.contact;
+  return (
+    <section id="contact" className="section">
+      <div className="bg bg-[#17695f]"><Swash className="text-[#17695f]" flip /></div>
+      <div className="content gutter pb-28 pt-24 md:pb-40 md:pt-36">
+        <Lines lines={c.h} className="h-lg" />
+        <div className="mt-16 grid gap-14 lg:mt-28 lg:grid-cols-[1fr_1.35fr] lg:gap-20">
+          <div>
+            <p data-rise className="max-w-md text-xl leading-relaxed">{c.p}</p>
+            <div data-rise className="mt-10 space-y-6">
+              <Channel icon={MessageCircle} label={c.wa[0]} text={c.wa[1]} soon={c.soon} href={hasWhatsApp ? waLink(c.waMsg) : ""} />
+              <Channel icon={Instagram} label={c.ig[0]} text={c.ig[1]} soon={c.soon} href={SITE.instagramUrl} />
+            </div>
+          </div>
+          <div className="bg-ink p-6 sm:p-10"><ContactForm /></div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function Footer() {
+  const { t } = useT();
+  const links = ["surf", "boards", "stay", "experiences", "gallery", "contact"];
+  return (
+    <footer className="gutter relative z-[2] bg-ink pb-24 pt-20 md:pb-10">
+      <img src="/assets/word.webp" alt="Mirava Surfhouse" width="900" height="186" loading="lazy" className="mx-auto w-full max-w-[900px]" />
+      <div className="mt-16 flex flex-col gap-8 md:flex-row md:items-end md:justify-between">
+        <nav aria-label="Footer">
+          <ul className="flex max-w-lg flex-wrap gap-x-6 gap-y-2">
+            {links.map((id) => <li key={id}><a href={"#" + id} onClick={go(id)} className="inline-block py-1 transition-colors hover:text-sun">{t.nav[id]}</a></li>)}
+          </ul>
+        </nav>
+        <LangSwitch className="-ms-1.5" />
+      </div>
+      <div className="mt-8 flex flex-wrap justify-between gap-x-8 gap-y-2 text-sm text-foam/75">
+        <p>© {new Date().getFullYear()} Mirava Surfhouse. {t.foot.rights}</p>
+        <p>{t.loc.addr}</p>
+        {(SITE.legalUrl || SITE.privacyUrl) && (
+          <p className="flex gap-5">
+            {SITE.legalUrl && <a href={SITE.legalUrl} className="hover:text-sun">{t.foot.legal}</a>}
+            {SITE.privacyUrl && <a href={SITE.privacyUrl} className="hover:text-sun">{t.foot.privacy}</a>}
+          </p>
+        )}
+      </div>
+    </footer>
+  );
+}
+
+/** Quick WhatsApp button on phones, once a number is configured. */
+export function Floating() {
+  const { t } = useT();
+  if (!hasWhatsApp) return null;
+  return (
+    <a href={waLink(t.contact.waMsg)} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp"
+      className="fixed bottom-5 end-5 z-30 grid h-14 w-14 place-items-center rounded-full bg-sun text-ink shadow-xl md:hidden">
+      <MessageCircle />
+    </a>
+  );
+}
