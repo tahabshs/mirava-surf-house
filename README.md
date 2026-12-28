@@ -1,5 +1,5 @@
 # Mirava Surfhouse — website
-React + Vite, Tailwind, Three.js, GSAP/ScrollTrigger, Lenis, Lucide, EmailJS.
+React + Vite, Tailwind, Three.js, GSAP/ScrollTrigger, Lenis, Lucide.
 
 ## Run
     npm install
@@ -9,13 +9,16 @@ React + Vite, Tailwind, Three.js, GSAP/ScrollTrigger, Lenis, Lucide, EmailJS.
 ## Fill in business details (src/config/site.js)
 - whatsappNumber: digits only, e.g. 2126XXXXXXXX. Until set, WhatsApp shows "Coming soon".
 - instagramUrl: official profile URL (shows "Coming soon" until set)
-- contactEmail: fallback for the contact form
-- legalUrl / privacyUrl: footer links appear once set
-- EmailJS (optional): copy .env.example to .env and add service ID, template ID, public key.
-  Template variables: from_name, reply_to, subject, message.
+- contactEmail: the inbox that receives every form. Set it here, or as VITE_CONTACT_EMAIL in .env
+  (copy .env.example).
 
-The contact form uses the first channel that is configured: EmailJS, then WhatsApp, then email.
-With none of them it tells the visitor that messages cannot be received yet.
+## Forms: sent straight to your inbox
+Forms are delivered by FormSubmit (https://formsubmit.co): free, no account, no key.
+1. Set contactEmail.
+2. Send one message from the site. FormSubmit e-mails you a confirmation link: click it, once.
+3. From then on every message arrives in that inbox; "Reply" answers the visitor.
+To keep the address out of the page's code, use the alias FormSubmit gives you as contactEmail.
+Until contactEmail is set, the forms tell visitors that messages cannot be received yet.
 
 ## How the page works
 - `src/sections/` one file per section, in page order in `src/App.jsx`.

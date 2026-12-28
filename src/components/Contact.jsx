@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { MessageCircle, Instagram, Mail, ChevronUp } from "lucide-react";
 import { useT } from "../i18n/index.jsx";
 import { SITE, waLink } from "../config/site.js";
+import { canEmail, sendEmail } from "../lib/email.js";
 import { Lines, go } from "./ui.jsx";
 import { LangSwitch } from "./Nav.jsx";
 
@@ -22,25 +23,13 @@ function Form() {
       er.email = f.bad;
     setErr(er);
     if (Object.keys(er).length) return;
-    const { serviceId, templateId, publicKey } = SITE.emailjs;
-    if (!serviceId || !templateId || !publicKey) {
+    if (!canEmail) {
       setSt("cfg");
       return;
     }
     setSt("sending");
     try {
-      const emailjs = (await import("@emailjs/browser")).default;
-      await emailjs.send(
-        serviceId,
-        templateId,
-        {
-          from_name: v.name,
-          reply_to: v.email,
-          subject: v.subject,
-          message: v.message,
-        },
-        { publicKey },
-      );
+      await sendEmail({ subject: v.subject, replyTo: v.email, fields: { Name: v.name, Email: v.email, Message: v.message } });
       setSt("ok");
       setV({ name: "", email: "", subject: "", message: "" });
     } catch {
