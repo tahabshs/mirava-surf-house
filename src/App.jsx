@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useT } from "./i18n/index.jsx";
-import { canBeImmersive, goTo, ImmersiveContext, useReveals, useSmoothScroll } from "./lib/motion.js";
+import { goTo, ImmersiveContext, useReveals, useSmoothScroll, wantsImmersive } from "./lib/motion.js";
 import { useSurfReport } from "./lib/marine.js";
 import Intro from "./components/Intro.jsx";
 import Nav from "./components/Nav.jsx";
@@ -19,7 +19,7 @@ import { Contact, Floating, Footer } from "./sections/Contact.jsx";
 
 export default function App() {
   const { lang } = useT();
-  const [immersive, setImmersive] = useState(canBeImmersive);
+  const [immersive, setImmersive] = useState(wantsImmersive);
   const [ready, setReady] = useState(false);
   const video = useRef(null);
   const surf = useSurfReport();

@@ -12,7 +12,8 @@ export const eachNight = (a, b) => Array.from({ length: Math.max(0, nightsBetwee
 let zone = "Africa/Casablanca";
 /** Set once from the property settings. A day starts and ends where the house is, not where the visitor or the server is. */
 export const setTimeZone = (z) => { zone = z; };
-export const dateHere = (when) => when.toLocaleDateString("en-CA", { timeZone: zone });
+const calendars = {}; // one per time zone, kept because browsers take a while to prepare them
+export const dateHere = (when) => (calendars[zone] ||= new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" })).format(when);
 export const todayHere = () => dateHere(new Date());
 export const hourHere = () => Number(new Date().toLocaleString("en-GB", { timeZone: zone, hour: "2-digit" }));
 

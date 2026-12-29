@@ -10,7 +10,7 @@
 <link rel="icon" href="/assets/mark.webp" />
 <!--/head-->
 <meta name="theme-color" content="#04222B" />
-<script>if(!matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.classList.add("motion")</script>
+<script>if(!matchMedia("(prefers-reduced-motion: reduce)").matches){var c=document.documentElement.classList;c.add("motion");try{if(!sessionStorage.getItem("house-intro")&&location.pathname.length<4&&!location.hash)c.add("curtain")}catch(e){}}</script>
 </head>
-<body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body>
+<body><div id="root"><!--look--></div><script type="module" src="/src/main.jsx"></script></body>
 </html>

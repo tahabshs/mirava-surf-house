@@ -13,11 +13,22 @@ ScrollTrigger.config({ ignoreMobileResize: true });
 export const ImmersiveContext = createContext(true);
 export const useImmersive = () => useContext(ImmersiveContext);
 
-export function canBeImmersive() {
+/** Settles once the graphics card is ready, or was found missing: preparing it holds up everything that moves. */
+export let stageSettled;
+export const stagePrepared = new Promise((ok) => { stageSettled = ok; });
+
+const NO_3D = "house-no-3d";
+/** Known at once: the visitor's wish, and what this device could not do earlier in the visit. */
+export function wantsImmersive() {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+  try { return !sessionStorage.getItem(NO_3D); } catch { return true; }
+}
+/** Asks the graphics card, which can take a while: only once the page shows something. */
+export function canDraw3d() {
   try {
     const gl = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
     gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    if (!gl) sessionStorage.setItem(NO_3D, "1");
     return Boolean(gl);
   } catch {
     return false;

@@ -27,7 +27,8 @@ export const PROPERTY = {
 /** One value of a text that exists in three languages. */
 export const inLang = (v, lang) => v?.[lang] || LANGS.map((l) => v?.[l]).find(Boolean) || "";
 
-export const currencyName = (code, lang) => new Intl.DisplayNames(lang, { type: "currency" }).of(code);
+const currencyNames = {}; // browsers take a while to prepare these names
+export const currencyName = (code, lang) => (currencyNames[lang + code] ||= new Intl.DisplayNames(lang, { type: "currency" }).of(code));
 
 /** The words a text may use between braces. */
 export const wordsOf = (p, lang) => ({
@@ -42,7 +43,8 @@ export const putWords = (text, words) =>
     .replace(/\{(\w+)\}/g, (m, k) => words[k] ?? m);
 
 const LOCALES = { en: "en-GB", fr: "fr-FR", ar: "ar-MA" }; // Moroccan Arabic uses Western digits
-export const formatMoney = (n, lang, currency) => `${n.toLocaleString(LOCALES[lang])} ${lang === "ar" && currency === "MAD" ? "درهم" : currency}`;
+const amounts = {};
+export const formatMoney = (n, lang, currency) => `${(amounts[lang] ||= new Intl.NumberFormat(LOCALES[lang])).format(n)} ${lang === "ar" && currency === "MAD" ? "درهم" : currency}`;
 
 /** "Casa Olas" -> "casa-olas", for file names. */
 export const slugOf = (p) => inLang(p.shortName, "en").normalize("NFD").replace(/[^\w\s-]/g, "").trim().toLowerCase().replace(/[\s_]+/g, "-") || "house";

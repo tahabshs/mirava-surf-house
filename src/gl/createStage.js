@@ -44,7 +44,7 @@ const loadImage = (src) =>
     i.src = src;
   });
 
-export async function createStage({ canvas, video, onReady, onLost }) {
+export async function createStage({ canvas, video, onReady, onLost, onWarm }) {
   const mark = site.property.logoMark ? await loadImage(site.property.logoMark) : null;
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "high-performance" });
   renderer.autoClear = false;
@@ -123,10 +123,11 @@ export async function createStage({ canvas, video, onReady, onLost }) {
     renderer.clear();
     blank = false;
     warm = true;
-  }).catch(() => { warm = true; });
+  }).catch(() => { warm = true; }).then(onWarm);
 
   const pose = {};
   let announced = false;
+  let pictured = false; // the video has given its first picture: before that, the water would be black
   let slow = 0;
 
   /** If the device can't keep up, trade resolution for smoothness. */
@@ -145,7 +146,8 @@ export async function createStage({ canvas, video, onReady, onLost }) {
     const p = (y - dive.top) / dive.len;
     u.uT.value = time;
 
-    const showWater = p < 0.985;
+    pictured ||= texture.version > 0 || (!("requestVideoFrameCallback" in video) && video.readyState >= 2);
+    const showWater = p < 0.985 && (pictured || p > 0.6);
     if (showWater) {
       const drain = smooth(span(p, 0.74, 0.96));
       u.uLevel.value = p < 0.6 ? lerp(-0.2, 1.25, smooth(span(p, 0.05, 0.42))) : lerp(1.25, -0.2, drain);
@@ -187,7 +189,7 @@ export async function createStage({ canvas, video, onReady, onLost }) {
       renderer.render(scene, camera);
     }
     adapt(dt);
-    if (!announced && warm && (video.readyState >= 2 || p > 0.6)) {
+    if (!announced && warm && showWater) {
       announced = true;
       onReady?.();
     }

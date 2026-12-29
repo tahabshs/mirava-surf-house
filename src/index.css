@@ -23,6 +23,15 @@
   :focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 }
 
+/* The first frame, before any script: see renderHtml in server/site.js.
+   Outside the layers, where Tailwind would drop a class it finds in no page. It waits a moment, so a fast page does not flash a logo. */
+.first-look { position: fixed; inset: 0; display: grid; place-items: center; background: #04222b; color: #e8f2ee; font-size: 3rem; }
+.first-look > * { animation: look-in .3s .35s both; }
+.first-look img, .curtain-mark { width: 58vw; max-width: 340px; }
+.curtain .first-look > *, .curtain-mark.rise { animation: mark-in .9s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes look-in { from { opacity: 0; } }
+@keyframes mark-in { from { opacity: 0; transform: translateY(60%) rotate(-6deg); } }
+
 @layer components {
   /* Display type is always wide; Arabic has no width axis and needs more leading. */
   .display {

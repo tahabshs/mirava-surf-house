@@ -66,7 +66,10 @@ export function renderHtml(template, url, base) {
     })}</script>` : "",
     `<script type="application/json" id="site-data">${json(s)}</script>`,
   ].join("\n");
+  // What shows while the scripts are read. The opening curtain (Intro.jsx) goes on from there.
+  const look = `<div class="first-look">${p.logoMark ? `<img src="${esc(p.logoMark)}" alt="" />` : `<span class="display">${esc(w.house)}</span>`}</div>`;
   return template
+    .replace("<!--look-->", () => look)
     .replace(/<html[^>]*>/, `<html lang="${lang}" dir="${lang === "ar" ? "rtl" : "ltr"}">`)
     .replace(/<!--head-->[\s\S]*?<!--\/head-->/, () => head);
 }

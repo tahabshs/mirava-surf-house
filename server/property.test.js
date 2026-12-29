@@ -56,6 +56,7 @@ test("the first answer of each address: names, languages, address card, sitemap"
     if (page !== "admin") assert.match(html, new RegExp(`<html lang="${lang}"`));
   }
   const home = renderHtml(template, "/", "https://casaolas.test");
+  assert.match(home, /<div id="root"><div class="first-look"><span class="display">[^<]*Olas/); // shown before any script
   assert.match(home, /<html lang="fr"/); // the main language
   assert.ok(!/hreflang="en"/.test(home) && /hreflang="x-default" href="https:\/\/casaolas.test\/fr"/.test(home));
   const card = JSON.parse(home.match(/ld\+json">(.*?)<\/script>/)[1]);
