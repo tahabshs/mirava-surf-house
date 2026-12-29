@@ -2,6 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { all, get, insert, now, run, transaction } from "./db.js";
 import { freeUnits, takenByNight } from "./bookings.js";
+import { readOutside } from "./outside.js";
 import { addDays, eachNight, isDate, todayInMorocco } from "../shared/stay.js";
 
 const compact = (d) => d.replaceAll("-", "");
@@ -32,7 +33,7 @@ export function exportFeed(token) {
 }
 
 export function parseCalendar(source) {
-  if (!/BEGIN:VCALENDAR/i.test(source)) throw new Error("The link did not return a calendar");
+  if (!/BEGIN:VCALENDAR/i.test(source)) throw Object.assign(new Error("The link did not return a calendar"), { code: "not_calendar" });
   const lines = source.replace(/\r?\n[ \t]/g, "").split(/\r?\n/);
   const events = [];
   let e = null;
@@ -96,14 +97,11 @@ function reviewEcho(room, block, today) {
 export async function syncFeeds(only) {
   for (const feed of all("SELECT * FROM feeds WHERE url<>''").filter((f) => !only || f.id === only)) {
     try {
-      const r = await fetch(feed.url, { signal: AbortSignal.timeout(20000), headers: { "User-Agent": "calendar-sync" } });
-      if (!r.ok) throw new Error(`The channel answered ${r.status}`);
-      const body = await r.text();
-      if (body.length > 5e6) throw new Error("Calendar is too large");
-      applyFeed(feed, parseCalendar(body));
+      applyFeed(feed, parseCalendar(await readOutside(feed.url)));
     } catch (error) {
       // keep the last good copy: old blocks are safer than an empty calendar
-      run("UPDATE feeds SET last_error=? WHERE id=?", String(error.message).slice(0, 200), feed.id);
+      if (!error.code) console.error(error);
+      run("UPDATE feeds SET last_error=? WHERE id=?", error.code || "server", feed.id);
     }
   }
 }

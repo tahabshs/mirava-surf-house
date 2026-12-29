@@ -108,12 +108,11 @@ test("a mistake is corrected by an opposite line, once, and nothing is erased", 
 
 test("two payments typed at the same moment cannot pass the total together", async () => {
   const b = stay();
-  const { headers } = await web.post("/api/admin/login", { password: "test-password" });
-  const cookie = headers.get("set-cookie").split(";")[0];
+  const cookie = await web.as("STAFF");
   const answers = await Promise.all(Array.from({ length: 6 }, () => web.post(`/api/admin/bookings/${b.id}/payment`, cash(1000), { cookie })));
   assert.deepEqual(answers.map((r) => r.status).sort(), [200, 409, 409, 409, 409, 409]);
   assert.equal(byId(b.id).paid, 1000);
-  const csv = await (await fetch(`${web.base}/api/admin/export/payments.csv`, { headers: { cookie } })).text();
+  const csv = await (await fetch(`${web.base}/api/admin/export/payments.csv`, { headers: { cookie: await web.as("ADMIN") } })).text();
   assert.match(csv, new RegExp(`"${b.ref}";"Test Guest";"Paiement";"Espèces";"1000"`));
 });
 

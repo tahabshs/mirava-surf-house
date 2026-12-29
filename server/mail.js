@@ -56,8 +56,8 @@ ${button ? `<p style="margin:26px 0 0"><a href="${esc(button[1])}" style="displa
 ${foot ? `<p style="margin:26px 0 0;line-height:1.6;white-space:pre-line">${esc(foot)}</p>` : ""}
 </td></tr></table></td></tr></table></body></html>`;
 
-let publicBase = env.siteUrl; // learned from the first request when SITE_URL is not set
-export const rememberBase = (base) => { publicBase ||= base; };
+/** Links in e-mails never come from a request: a visitor could choose them. Without SITE_URL they point to this computer. */
+const publicBase = env.siteUrl || env.localUrl;
 
 export function queueMail({ to, subject, html, replyTo = null }) {
   if (to) insert("outbox", { created: now(), recipient: to, reply_to: replyTo, subject: subject.replace(/[\r\n]+/g, " "), html });

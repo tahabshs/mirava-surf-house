@@ -32,7 +32,7 @@ function move(id, to, author, { action, guard, set = () => ({}), data = () => ({
     const b = byId(id) || fail("not_found", 404);
     if (!NEXT[b.status].includes(to)) fail("not_active", 409);
     guard?.(b);
-    update("bookings", id, { status: to, ...set(b) });
+    update("bookings", id, { status: to, asked_from: null, ...set(b) });
     logEvent(id, action, author, { from: b.status, ...data(b) });
     const fresh = byId(id);
     mail.forEach((kind) => { if (kind.startsWith("house_") || fresh.email) mailBooking(kind, fresh); });

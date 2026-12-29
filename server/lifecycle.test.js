@@ -16,7 +16,7 @@ const lesson = get("SELECT * FROM activities WHERE price=300");
 let web, cookie, at = 10;
 before(async () => {
   web = await serve();
-  cookie = (await web.post("/api/admin/login", { password: "test-password" })).headers.get("set-cookie").split(";")[0];
+  cookie = await web.as("OWNER");
 });
 after(() => web.close());
 /** Fresh dates for each test, so tests never share nights. */
@@ -264,7 +264,7 @@ test("back office: a change is previewed, saved and written down", async () => {
   const saved = await (await post("change", { departure: day(at + 6), expected: plan.total, reason: "Asked by phone" })).json();
   assert.deepEqual([saved.total, saved.events[0].action, saved.events[0].data.total], [plan.total, "changed", [1440, plan.total]]);
   assert.match(get("SELECT subject FROM outbox ORDER BY id DESC").subject, /Votre réservation a changé/);
-  await post("contact", { ...guest, phone: "+212611111111" });
+  await post("contact", { ...guest, email: b.email, phone: "+212611111111" });
   assert.deepEqual([byId(b.id).phone, eventsOf(b.id)[0].data], ["+212611111111", { fields: ["phone"] }]);
   assert.equal((await post("contact", { ...guest, email: "nope" })).status, 400);
   assert.equal((await post("destroy")).status, 404);

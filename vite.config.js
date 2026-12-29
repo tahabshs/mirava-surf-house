@@ -6,6 +6,7 @@ const miravaServer = () => ({
   name: 'mirava-server',
   apply: 'serve',
   async configureServer(server) {
+    process.env.LOCAL_PORT ||= String(server.config.server.port || 5173) // links in test e-mails open this server
     const { createApp, startJobs } = await import('./server/app.js')
     const app = createApp()
     const stop = startJobs()

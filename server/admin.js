@@ -1,31 +1,29 @@
-// Back office: one password, signed session cookie, JSON only.
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { readdirSync, unlinkSync, writeFileSync } from "node:fs";
+// Back office: JSON only. Every route names the permission it needs (see roles.js), and is refused without it.
+import { randomBytes } from "node:crypto";
+import { readdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import express from "express";
 import { all, db, DEFAULT_SETTINGS, get, insert, now, run, saveSetting, settings, transaction, update } from "./db.js";
 import { env } from "./env.js";
+import { addPerson, changePassword, changePerson, closeSession, hasPeople, people, resetPassword, SESSION_HOURS, signIn, userOf } from "./accounts.js";
 import { byId, createManual, fail, freeUnits, quote, takenByNight } from "./bookings.js";
-import { eventsOf, logEvent } from "./history.js";
+import { isHttps } from "./headers.js";
+import { activity, eventsOf, logActivity, logEvent } from "./history.js";
 import { actionsFor, cancelBooking, changeContact, changeStay, checkIn, checkOut, confirmBooking, doubtsAbout, markNoShow, planChange, rejectBooking, undoStep } from "./lifecycle.js";
 import { copyDatabase } from "./migrations.js";
 import { correctLine, paymentMethods, paymentsOf, recordPayment, recordRefund } from "./payments.js";
 import { newToken, syncFeeds } from "./ical.js";
 import { flushMail, mailStatus } from "./mail.js";
+import { checkLink } from "./outside.js";
+import { can, ROLES } from "./roles.js";
+import { visitorOf } from "./limits.js";
+import { unseal } from "./vault.js";
 import { addDays, CATEGORIES, eachNight, isDate, MOMENTS, todayInMorocco } from "../shared/stay.js";
 
 /* ---------- session ---------- */
-const COOKIE = "mirava_admin";
-const HOURS = 12;
-const sha = (v) => createHash("sha256").update(String(v)).digest();
-if (!settings().secret) saveSetting("secret", randomBytes(32).toString("hex"));
-// Changing the password signs everybody out.
-const sign = (v) => createHmac("sha256", settings().secret + env.adminPassword).update(v).digest("base64url");
-const signedIn = (req) => {
-  const [until, mac] = (req.headers.cookie || "").split(/;\s*/).find((c) => c.startsWith(COOKIE + "="))?.slice(COOKIE.length + 1).split(".") || [];
-  return Boolean(mac) && Number(until) > Date.now() && timingSafeEqual(sha(mac), sha(sign(until)));
-};
-const attempts = new Map();
+const COOKIE = "mirava_session";
+const COOKIE_PATH = "/api/admin";
+const tokenOf = (req) => (req.headers.cookie || "").split(/;\s*/).find((c) => c.startsWith(COOKIE + "="))?.slice(COOKIE.length + 1) || "";
 
 /* ---------- checks for editable tables ---------- */
 const bad = (field) => fail("invalid", 400, { field });
@@ -56,8 +54,11 @@ const oversoldNights = (room, extra = 0, from = todayInMorocco(), to = addDays(t
   return eachNight(from, to).filter((d) => (taken[d] || 0) + extra > room.units);
 };
 
+const link = (v, k) => { const url = String(v ?? "").trim(); try { if (url) checkLink(url); } catch { bad(k); } return url; };
+
+/** `read` and `write` are permissions. */
 const TABLES = {
-  rooms: { fields: { kind: oneOf("shared", "private"), units: whole(1, 200), capacity: whole(1, 12), price: whole(1, 100000), bath: oneOf("shared", "private"), name: i18n, text: i18n, photos, active: flag, sort: whole(0, 999) }, saved: { example: 0 }, order: "sort, id",
+  rooms: { read: "desk", write: "house", fields: { kind: oneOf("shared", "private"), units: whole(1, 200), capacity: whole(1, 12), price: whole(1, 100000), bath: oneOf("shared", "private"), name: i18n, text: i18n, photos, active: flag, sort: whole(0, 999) }, saved: { example: 0 }, order: "sort, id",
     check: (r, id, force) => {
       if (!id) return;
       const booked = upcoming(id);
@@ -65,14 +66,14 @@ const TABLES = {
       const over = new Set(oversoldNights({ id, units: r.units }));
       if (over.size) warnAbout(booked.filter((b) => eachNight(b.arrival, b.departure).some((d) => over.has(d))), force);
     } },
-  activities: { fields: { category: oneOf(...CATEGORIES), price: whole(0, 100000), unit: oneOf("person", "item"), moment: oneOf(...MOMENTS), name: i18n, text: i18n, active: flag, sort: whole(0, 999) }, saved: { example: 0 }, order: "sort, id" },
-  seasons: { fields: { name: str(80, true), start: day, end: day, percent: whole(-90, 500), prices: (v) => Object.fromEntries(Object.entries(v || {}).filter(([k, p]) => /^\d+$/.test(k) && Number(p) > 0).map(([k, p]) => [k, Math.round(Number(p))])) }, order: "start",
+  activities: { read: "desk", write: "house", fields: { category: oneOf(...CATEGORIES), price: whole(0, 100000), unit: oneOf("person", "item"), moment: oneOf(...MOMENTS), name: i18n, text: i18n, active: flag, sort: whole(0, 999) }, saved: { example: 0 }, order: "sort, id" },
+  seasons: { read: "house", write: "house", fields: { name: str(80, true), start: day, end: day, percent: whole(-90, 500), prices: (v) => Object.fromEntries(Object.entries(v || {}).filter(([k, p]) => /^\d+$/.test(k) && Number(p) > 0).map(([k, p]) => [k, Math.round(Number(p))])) }, order: "start",
     check: (r, id) => { inOrder(r); if (get("SELECT id FROM seasons WHERE id<>? AND start<=? AND end>=?", id || 0, r.end, r.start)) fail("season_overlap"); } },
-  promos: { fields: { code: (v, k) => (/^[A-Z0-9-]{3,20}$/.test(String(v).trim().toUpperCase()) ? String(v).trim().toUpperCase() : bad(k)), percent: whole(1, 100), start: maybe(day), end: maybe(day), max_uses: maybe(whole(1, 100000)), min_nights: maybe(whole(1, 60)), active: flag }, order: "id DESC",
+  promos: { read: "house", write: "house", fields: { code: (v, k) => (/^[A-Z0-9-]{3,20}$/.test(String(v).trim().toUpperCase()) ? String(v).trim().toUpperCase() : bad(k)), percent: whole(1, 100), start: maybe(day), end: maybe(day), max_uses: maybe(whole(1, 100000)), min_nights: maybe(whole(1, 60)), active: flag }, order: "id DESC",
     check: (r, id) => { inOrder(r); if (get("SELECT id FROM promos WHERE code=? AND id<>?", r.code, id || 0)) bad("code"); } },
-  events: { fields: { date: day, time: str(20), title: i18n, text: i18n }, order: "date DESC" },
-  feeds: { fields: { room_id: roomId, channel: str(40, true), url: (v, k) => { const s = String(v ?? "").trim(); return !s || /^https:\/\/\S+$/.test(s) ? s : bad(k); }, units: whole(1, 200) }, created: () => ({ token: newToken() }), order: "id" },
-  blocks: { fields: { room_id: roomId, start: day, end: day, units: whole(1, 200), reason: str(120) }, order: "start DESC", where: "feed_id IS NULL",
+  events: { read: "house", write: "house", fields: { date: day, time: str(20), title: i18n, text: i18n }, order: "date DESC" },
+  feeds: { read: "settings", write: "settings", fields: { room_id: roomId, channel: str(40, true), url: link, units: whole(1, 200) }, created: () => ({ token: newToken() }), order: "id" },
+  blocks: { read: "desk", write: "desk", fields: { room_id: roomId, start: day, end: day, units: whole(1, 200), reason: str(120) }, order: "start DESC", where: "feed_id IS NULL",
     check: (r, id, force) => {
       if (r.end <= r.start) bad("end");
       const room = get("SELECT * FROM rooms WHERE id=?", r.room_id);
@@ -123,6 +124,21 @@ export function backup(name = todayInMorocco()) {
   return file;
 }
 
+/**
+ * Deletes uploaded photos that nothing has shown for a month: longer than the backups that might still need them are kept.
+ * The date of a file says when it was last in use.
+ */
+export function purgePhotos() {
+  const dir = path.join(env.dataDir, "uploads");
+  const used = JSON.stringify([all("SELECT photos FROM rooms"), settings().photos || {}]);
+  for (const name of readdirSync(dir)) {
+    const file = path.join(dir, name);
+    if (!/^[0-9a-f]{20}\.(jpg|png|webp)$/.test(name)) continue;
+    if (used.includes(name)) utimesSync(file, new Date(), new Date());
+    else if (statSync(file).mtimeMs < Date.now() - 30 * 864e5) unlinkSync(file);
+  }
+}
+
 /* ---------- accounting export ---------- */
 const cell = (v) => { const s = String(v ?? ""); return `"${(/^[=+\-@\t]/.test(s) && !/^-?\d+$/.test(s) ? "'" + s : s).replaceAll('"', '""')}"`; };
 /** Semicolons and a byte-order mark: opens correctly in a French Excel. */
@@ -131,36 +147,49 @@ const csv = (rows) => "\ufeff" + rows.map((r) => r.map(cell).join(";")).join("\r
 /* ---------- routes ---------- */
 export function adminRouter() {
   const r = express.Router();
-  r.post("/login", (req, res) => {
-    const recent = (attempts.get(req.ip) || []).filter((t) => t > Date.now() - 15 * 6e4);
-    if (recent.length >= 8) fail("too_many", 429);
-    if (!timingSafeEqual(sha(req.body?.password), sha(env.adminPassword))) {
-      attempts.set(req.ip, [...recent, Date.now()]);
-      fail("password", 401);
-    }
-    attempts.delete(req.ip);
-    const until = String(Date.now() + HOURS * 36e5);
-    res.cookie(COOKIE, `${until}.${sign(until)}`, { httpOnly: true, sameSite: "strict", secure: req.secure, maxAge: HOURS * 36e5, path: "/api/admin" });
-    res.json({ ok: true });
+  r.declared = []; // [method, path, permission], walked by the tests
+  /** The only way to add a route that needs a signed-in person. */
+  const on = (method, address, permission, ...work) => {
+    r.declared.push([method, address, permission]);
+    r[method](address, (req, _res, next) => (can(req.user, permission) ? next() : fail("forbidden", 403)), ...work);
+  };
+  const testing = () => (settings().mode === "live" ? 0 : 1);
+
+  /* signing in */
+  r.get("/session", (req, res) => {
+    const user = userOf(tokenOf(req));
+    res.set("Cache-Control", "no-store").json(user ? { user: { name: user.name, login: user.login, role: user.role }, can: ROLES[user.role], choosePassword: Boolean(user.temporary_until) } : { user: null, noAccount: !hasPeople() });
   });
-  r.post("/logout", (_req, res) => res.clearCookie(COOKIE, { path: "/api/admin" }).json({ ok: true }));
+  r.post("/login", async (req, res) => {
+    const token = await signIn(req.body, visitorOf(req.ip));
+    if (tokenOf(req)) closeSession(tokenOf(req));
+    res.cookie(COOKIE, token, { httpOnly: true, sameSite: "strict", secure: isHttps(req), maxAge: SESSION_HOURS * 36e5, path: COOKIE_PATH }).json({ ok: true });
+  });
+  r.post("/logout", (req, res) => { closeSession(tokenOf(req)); res.clearCookie(COOKIE, { path: COOKIE_PATH }).json({ ok: true }); });
   r.use((req, res, next) => {
-    if (!signedIn(req)) fail("signed_out", 401);
+    req.user = userOf(tokenOf(req)) || fail("signed_out", 401);
     res.set("Cache-Control", "no-store");
     next();
   });
+  r.post("/password", async (req, res) => { await changePassword(req.user, req.body, tokenOf(req)); res.json({ ok: true }); });
+  r.use((req, _res, next) => (req.user.temporary_until ? fail("choose_password", 403) : next()));
 
-  const authorOf = () => "Back office"; // one shared sign-in for now
+  /* people */
+  on("get", "/people", "owner", (_req, res) => res.json(people()));
+  on("post", "/people", "owner", async (req, res) => { const password = await addPerson(req.body, req.user.name); res.json({ password, people: people() }); });
+  on("put", "/people/:id", "owner", (req, res) => { changePerson(req.params.id, req.body, req.user.name); res.json({ people: people() }); });
+  on("post", "/people/:id/password", "owner", async (req, res) => { const password = await resetPassword(req.params.id, req.user.name); res.json({ password, people: people() }); });
+  on("get", "/activity", "owner", (req, res) => res.json(activity(Number(req.query.before) || 0)));
 
-  r.get("/overview", (_req, res) => {
+  /* today and calendar */
+  on("get", "/overview", "desk", (req, res) => {
     const today = todayInMorocco();
-    const s = settings();
-    const test = s.mode === "live" ? 0 : 1;
+    const test = testing();
     const brief = "SELECT id, ref, name, guests, units, arrival, departure, status, total, paid, balance, payment_status, room_id, phone FROM stays WHERE test=?";
     const rooms = all("SELECT * FROM rooms WHERE active=1");
     const beds = rooms.reduce((n, x) => n + x.units, 0);
     res.json({
-      mode: s.mode, mail: mailStatus(), checklist: checklist(), today,
+      mode: settings().mode, mail: mailStatus(), checklist: can(req.user, "settings") ? checklist() : [], today,
       arriving: all(`${brief} AND status='CONFIRMED' AND arrival<=? ORDER BY arrival`, test, today), leaving: all(`${brief} AND status='CHECKED_IN' AND departure<=? ORDER BY departure`, test, today),
       inHouse: get("SELECT COALESCE(SUM(guests),0) n FROM bookings WHERE test=? AND status='CHECKED_IN'", test).n,
       requests: all(`${brief} AND status='REQUESTED' ORDER BY created`, test),
@@ -175,120 +204,148 @@ export function adminRouter() {
       languages: all("SELECT lang, SUM(count) count FROM visits WHERE day>=? GROUP BY lang ORDER BY count DESC", addDays(today, -29)),
     });
   });
-
-  r.get("/calendar", (req, res) => {
+  on("get", "/calendar", "desk", (req, res) => {
     const from = isDate(req.query.from) ? req.query.from : todayInMorocco();
     const to = addDays(from, 28);
-    const test = settings().mode === "live" ? 0 : 1;
     res.json({
       from, to,
       rooms: all("SELECT * FROM rooms WHERE active=1 OR id IN (SELECT room_id FROM occupied WHERE start<? AND end>?) ORDER BY sort, id", to, from).map((x) => ({ id: x.id, name: x.name, units: x.units, kind: x.kind, active: x.active, free: eachNight(from, to).map((d) => freeUnits(x, d, addDays(d, 1))) })),
-      bookings: all("SELECT b.id, b.ref, b.name, b.room_id, b.units, o.start, o.end, b.status FROM occupied o JOIN bookings b ON b.id=o.id WHERE o.source='booking' AND o.test=? AND o.start<? AND o.end>? ORDER BY o.start", test, to, from),
+      bookings: all("SELECT b.id, b.ref, b.name, b.room_id, b.units, o.start, o.end, b.status FROM occupied o JOIN bookings b ON b.id=o.id WHERE o.source='booking' AND o.test=? AND o.start<? AND o.end>? ORDER BY o.start", testing(), to, from),
       blocks: all("SELECT * FROM blocks WHERE start<? AND end>? ORDER BY start", to, from),
     });
   });
 
   /* bookings */
-  r.get("/bookings", (req, res) => {
-    const q = `%${String(req.query.q || "").slice(0, 80)}%`;
+  on("get", "/bookings", "desk", (req, res) => {
+    const q = `%${String(req.query.q || "").trim().slice(0, 60)}%`;
     const status = String(req.query.status || "");
-    res.json(all("SELECT * FROM stays WHERE test=? AND (?='' OR status=?) AND (ref LIKE ? OR name LIKE ? OR email LIKE ? OR phone LIKE ?) ORDER BY arrival DESC, id DESC LIMIT 300", settings().mode === "live" ? 0 : 1, status, status, q, q, q, q));
+    res.json(all("SELECT * FROM stays WHERE test=? AND (?='' OR status=?) AND (ref LIKE ? OR name LIKE ? OR email LIKE ? OR phone LIKE ?) ORDER BY arrival DESC, id DESC LIMIT 300", testing(), status, status, q, q, q, q).map(shown));
   });
+  /** The guest's private key and the disguised address stay on the server. */
+  const shown = ({ token, asked_from, ...b }) => b;
   const booking = (req) => byId(Number(req.params.id) || 0) || fail("not_found", 404);
-  const full = (b) => ({ ...b, payments: paymentsOf(b.id), methods: paymentMethods(), events: eventsOf(b.id), can: actionsFor(b), doubts: doubtsAbout(b), checkin: get("SELECT data, created FROM checkins WHERE booking_id=?", b.id) || null });
-  r.get("/bookings/:id", (req, res) => res.json(full(booking(req))));
-  r.post("/quote", (req, res) => res.json(quote(req.body, { staff: true })));
-  r.post("/bookings", (req, res) => res.json(full(createManual(req.body || {}, authorOf(req)))));
-  r.post("/bookings/:id/preview", (req, res) => { const { row, ...plan } = planChange(booking(req), req.body || {}); res.json({ ...plan, total: row.total, units: row.units, lines: row.lines }); });
-  r.post("/bookings/:id/:action", (req, res) => {
-    const b = booking(req);
-    const body = req.body || {};
-    const author = authorOf(req);
-    const actions = {
-      confirm: () => confirmBooking(b, author, { checked: body.checked === true }),
-      reject: () => rejectBooking(b, body, author),
-      cancel: () => cancelBooking(b, { by: "house", refund: body.refund, reason: body.reason }, author),
-      checkin: () => checkIn(b, author),
-      checkout: () => checkOut(b, author),
-      noshow: () => markNoShow(b, author),
-      undo: () => undoStep(b, author),
-      change: () => changeStay(b, body, author),
-      contact: () => changeContact(b, body, author),
-      payment: () => recordPayment(b, body, author),
-      refund: () => recordRefund(b, body, author),
-      correct: () => correctLine(b, body, author),
-      note: () => { update("bookings", b.id, { staff_note: String(body.note || "").slice(0, 3000) }); logEvent(b.id, "note", author); },
+  const mayManageMoney = (req) => can(req.user, "money");
+  /** Cancelling a paid stay decides how much goes back to the guest. */
+  const mayCancel = (req, b) => b.paid <= 0 || mayManageMoney(req);
+  /** The desk needs a guest's documents on arrival and during the stay, not before and not after. */
+  const mayIdentify = (req, b) => can(req.user, "identity") || b.status === "CHECKED_IN" || (b.status === "CONFIRMED" && b.arrival <= todayInMorocco());
+  const full = (req, b) => {
+    const form = get("SELECT created FROM checkins WHERE booking_id=?", b.id);
+    return {
+      ...shown(b), payments: paymentsOf(b.id), methods: paymentMethods(), events: eventsOf(b.id), doubts: doubtsAbout(b),
+      can: actionsFor(b).filter((x) => x !== "cancel" || mayCancel(req, b)), checkin: form ? { created: form.created, open: mayIdentify(req, b) } : null,
     };
-    (actions[Object.hasOwn(actions, req.params.action) ? req.params.action : ""] || (() => fail("not_found", 404)))();
-    flushMail();
-    res.json(full(byId(b.id)));
+  };
+  const needsMoney = (req, asked) => { if (asked && !mayManageMoney(req)) fail("forbidden", 403); };
+  on("get", "/bookings/:id", "desk", (req, res) => res.json(full(req, booking(req))));
+  on("get", "/bookings/:id/identity", "desk", (req, res) => {
+    const b = booking(req);
+    if (!mayIdentify(req, b)) fail("forbidden", 403);
+    const form = get("SELECT data FROM checkins WHERE booking_id=?", b.id) || fail("not_found", 404);
+    logActivity(req.user.name, "identity_seen", { ref: b.ref });
+    res.json({ guests: unseal(form.data, b.id) || fail("unreadable", 409) });
   });
+  on("post", "/quote", "desk", (req, res) => res.json(quote(req.body, { staff: true })));
+  on("post", "/bookings", "desk", (req, res) => res.json(full(req, createManual(req.body, req.user.name))));
+  on("post", "/bookings/:id/preview", "desk", (req, res) => {
+    needsMoney(req, req.body.price === "keep");
+    const { row, ...plan } = planChange(booking(req), req.body);
+    res.json({ ...plan, total: row.total, units: row.units, lines: row.lines });
+  });
+  const act = (name, permission, work) => on("post", `/bookings/:id/${name}`, permission, (req, res) => {
+    const b = booking(req);
+    work(b, req.body, req.user.name, req);
+    flushMail();
+    res.json(full(req, byId(b.id)));
+  });
+  act("confirm", "desk", (b, body, author) => confirmBooking(b, author, { checked: body.checked === true }));
+  act("reject", "desk", (b, body, author) => rejectBooking(b, body, author));
+  act("cancel", "desk", (b, body, author, req) => { if (!mayCancel(req, b)) fail("forbidden", 403); cancelBooking(b, { by: "house", refund: body.refund, reason: body.reason }, author); });
+  act("checkin", "desk", (b, _body, author) => checkIn(b, author));
+  act("checkout", "desk", (b, _body, author) => checkOut(b, author));
+  act("noshow", "desk", (b, _body, author) => markNoShow(b, author));
+  act("undo", "desk", (b, _body, author) => undoStep(b, author));
+  act("change", "desk", (b, body, author, req) => { needsMoney(req, body.price === "keep"); changeStay(b, body, author); });
+  act("contact", "desk", (b, body, author) => changeContact(b, body, author));
+  act("note", "desk", (b, body, author) => { update("bookings", b.id, { staff_note: String(body.note || "").slice(0, 3000) }); logEvent(b.id, "note", author); });
+  act("payment", "desk", (b, body, author, req) => { needsMoney(req, body.adjustment); recordPayment(b, body, author); });
+  act("refund", "money", (b, body, author) => recordRefund(b, body, author));
+  act("correct", "money", (b, body, author) => correctLine(b, body, author));
 
   /* messages */
-  r.get("/messages", (_req, res) => res.json(all("SELECT * FROM messages ORDER BY id DESC LIMIT 200")));
-  r.post("/messages/:id/read", (req, res) => { run("UPDATE messages SET read=1 WHERE id=?", Number(req.params.id)); res.json({ ok: true }); });
-  r.get("/outbox", (_req, res) => res.json(all("SELECT id, created, recipient, subject, html, sent, tries, error FROM outbox ORDER BY id DESC LIMIT 100")));
+  on("get", "/messages", "desk", (_req, res) => res.json(all("SELECT * FROM messages ORDER BY id DESC LIMIT 200")));
+  on("post", "/messages/:id/read", "desk", (req, res) => { run("UPDATE messages SET read=1 WHERE id=?", Number(req.params.id) || 0); res.json({ ok: true }); });
+  on("get", "/outbox", "settings", (_req, res) => res.json(all("SELECT id, created, recipient, subject, html, sent, tries, error FROM outbox ORDER BY id DESC LIMIT 100"))); // holds guests' private links
 
   /* settings, texts, photos */
-  r.get("/settings", (_req, res) => { const { secret, seeded, ...s } = settings(); res.json(s); });
-  r.put("/settings", (req, res) => {
-    const entries = Object.entries(req.body || {}).filter(([k]) => Object.hasOwn(SETTINGS, k)).map(([k, v]) => [k, SETTINGS[k](v, k)]);
-    transaction(() => entries.forEach(([k, v]) => saveSetting(k, v)));
+  on("get", "/settings", "settings", (_req, res) => { const { seeded, ...s } = settings(); res.json(s); });
+  on("put", "/settings", "settings", (req, res) => {
+    const before = settings();
+    const entries = Object.entries(req.body).filter(([k]) => Object.hasOwn(SETTINGS, k)).map(([k, v]) => [k, SETTINGS[k](v, k)]);
+    const changed = entries.filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(before[k]));
+    transaction(() => {
+      changed.forEach(([k, v]) => saveSetting(k, v));
+      if (changed.length) logActivity(req.user.name, "settings_changed", { fields: changed.map(([k]) => k) });
+    });
     res.json({ ok: true });
   });
-  r.put("/mode", (req, res) => {
-    const mode = req.body?.mode === "live" ? "live" : "test";
+  on("put", "/mode", "owner", (req, res) => {
+    const mode = req.body.mode === "live" ? "live" : "test";
     if (mode === "live" && checklist().some((c) => c.required && !c.ok)) fail("not_ready", 409);
-    saveSetting("mode", mode);
+    transaction(() => { saveSetting("mode", mode); logActivity(req.user.name, "mode_changed", { mode }); });
     res.json({ ok: true });
   });
-  r.post("/photos", express.raw({ type: "image/*", limit: "12mb" }), (req, res) => {
+  on("post", "/photos", "house", express.raw({ type: "image/*", limit: "12mb" }), (req, res) => {
     const type = Buffer.isBuffer(req.body) && req.body.length > 12 && TYPES.find(([, is]) => is(req.body));
     if (!type) fail("image");
-    const file = `${randomBytes(10).toString("hex")}.${type[0]}`;
-    writeFileSync(path.join(env.dataDir, "uploads", file), req.body);
-    res.json({ url: `/uploads/${file}` });
+    const name = `${randomBytes(10).toString("hex")}.${type[0]}`;
+    writeFileSync(path.join(env.dataDir, "uploads", name), req.body);
+    logActivity(req.user.name, "photo_added");
+    res.json({ url: `/uploads/${name}` });
   });
 
   /* calendars */
-  r.post("/sync", async (_req, res) => { await syncFeeds(); res.json(all("SELECT * FROM feeds ORDER BY id")); });
-  r.get("/overlaps", (_req, res) => res.json(all("SELECT * FROM blocks WHERE echo=1 ORDER BY start")));
+  on("post", "/sync", "settings", async (_req, res) => { await syncFeeds(); res.json(all("SELECT * FROM feeds ORDER BY id")); });
+  on("get", "/overlaps", "settings", (_req, res) => res.json(all("SELECT * FROM blocks WHERE echo=1 ORDER BY start")));
 
   /* exports */
   const range = (req) => [isDate(req.query.from) ? req.query.from : "2000-01-01", isDate(req.query.to) ? req.query.to : "2999-12-31"];
-  const file = (res, name, body) => res.set({ "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${name}"` }).send(body);
-  r.get("/export/payments.csv", (req, res) => {
+  const file = (req, res, name, body) => { logActivity(req.user.name, "exported", { file: name }); res.set({ "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${name}"` }).send(body); };
+  on("get", "/export/payments.csv", "reports", (req, res) => {
     const kinds = { deposit: "Acompte", payment: "Paiement", refund: "Remboursement" };
     const ways = { cash: "Espèces", transfer: "Virement", card: "Carte", other: "Autre" };
-    const rows = all("SELECT p.*, b.ref, b.name, b.arrival, b.departure FROM payments p JOIN bookings b ON b.id=p.booking_id WHERE b.test=? AND p.paid_on BETWEEN ? AND ? ORDER BY p.paid_on, p.id", settings().mode === "live" ? 0 : 1, ...range(req));
-    file(res, "mirava-paiements.csv", csv([["Date", "Réservation", "Client", "Type", "Mode", "Montant MAD TTC", "Référence du paiement", "Note", "Dérogation", "Noté par", "Noté le", "Arrivée", "Départ"],
+    const rows = all("SELECT p.*, b.ref, b.name, b.arrival, b.departure FROM payments p JOIN bookings b ON b.id=p.booking_id WHERE b.test=? AND p.paid_on BETWEEN ? AND ? ORDER BY p.paid_on, p.id", testing(), ...range(req));
+    file(req, res, "mirava-paiements.csv", csv([["Date", "Réservation", "Client", "Type", "Mode", "Montant MAD TTC", "Référence du paiement", "Note", "Dérogation", "Noté par", "Noté le", "Arrivée", "Départ"],
       ...rows.map((x) => [x.paid_on, x.ref, x.name, kinds[x.kind] + (x.corrects ? " (correction)" : ""), ways[x.method] || x.method, x.amount, x.reference, x.note, x.adjustment, x.author, x.created.slice(0, 16).replace("T", " "), x.arrival, x.departure])]));
   });
-  r.get("/export/bookings.csv", (req, res) => {
-    const rows = all("SELECT b.*, r.name room FROM stays b JOIN rooms r ON r.id=b.room_id WHERE b.test=? AND b.arrival BETWEEN ? AND ? ORDER BY b.arrival", settings().mode === "live" ? 0 : 1, ...range(req));
-    file(res, "mirava-reservations.csv", csv([["Référence", "Statut", "Client", "E-mail", "Téléphone", "Profil", "Arrivée", "Départ", "Personnes", "Chambre", "Unités", "Hébergement MAD", "Activités MAD", "Remise MAD", "Total MAD TTC", "Payé MAD"],
+  on("get", "/export/bookings.csv", "reports", (req, res) => {
+    const rows = all("SELECT b.*, r.name room FROM stays b JOIN rooms r ON r.id=b.room_id WHERE b.test=? AND b.arrival BETWEEN ? AND ? ORDER BY b.arrival", testing(), ...range(req));
+    file(req, res, "mirava-reservations.csv", csv([["Référence", "Statut", "Client", "E-mail", "Téléphone", "Profil", "Arrivée", "Départ", "Personnes", "Chambre", "Unités", "Hébergement MAD", "Activités MAD", "Remise MAD", "Total MAD TTC", "Payé MAD"],
       ...rows.map((b) => { const sum = (t) => b.lines.filter((l) => l.type === t).reduce((n, l) => n + l.amount, 0); return [b.ref, b.status, b.name, b.email, b.phone, b.profile, b.arrival, b.departure, b.guests, JSON.parse(typeof b.room === "string" ? b.room : JSON.stringify(b.room)).fr, b.units, sum("stay"), sum("extra"), sum("promo"), b.total, b.paid]; })]));
   });
-  r.get("/export/backup.db", (_req, res) => res.download(backup()));
+  on("get", "/export/backup.db", "owner", (req, res) => { logActivity(req.user.name, "backup_downloaded"); res.download(backup()); });
 
   /* editable tables */
-  const table = (req) => (Object.hasOwn(TABLES, req.params.table) ? TABLES[req.params.table] : fail("not_found", 404));
-  const rows = (name, t) => all(`SELECT * FROM ${name} ${t.where ? "WHERE " + t.where : ""} ORDER BY ${t.order}`);
-  const clean = (t, body, id) => {
-    const row = Object.fromEntries(Object.entries(t.fields).map(([k, check]) => [k, check(body?.[k], k)]));
-    t.check?.(row, id, body?.force === true);
-    return { ...row, ...t.saved };
-  };
-  r.get("/:table", (req, res) => res.json(rows(req.params.table, table(req))));
-  r.post("/:table", (req, res) => { const t = table(req); insert(req.params.table, { ...clean(t, req.body), ...t.created?.() }); res.json(rows(req.params.table, t)); });
-  r.put("/:table/:id", (req, res) => { const t = table(req); const id = Number(req.params.id); if (!update(req.params.table, id, clean(t, req.body, id))) fail("not_found", 404); res.json(rows(req.params.table, t)); });
-  r.delete("/:table/:id", (req, res) => {
-    const t = table(req);
-    const id = Number(req.params.id);
-    // Rooms and calendars with history stay: old bookings still point to them.
-    if (req.params.table === "rooms" && ["bookings", "blocks", "feeds"].some((x) => get(`SELECT id FROM ${x} WHERE room_id=? LIMIT 1`, id))) fail("in_use", 409);
-    run(`DELETE FROM ${req.params.table} WHERE id=?`, id);
-    res.json(rows(req.params.table, t));
-  });
+  for (const [name, t] of Object.entries(TABLES)) {
+    const rows = () => all(`SELECT * FROM ${name} ${t.where ? "WHERE " + t.where : ""} ORDER BY ${t.order}`);
+    const row = (id) => get(`SELECT * FROM ${name} WHERE id=? ${t.where ? "AND " + t.where : ""}`, id) || fail("not_found", 404);
+    const clean = (body, id) => {
+      const next = Object.fromEntries(Object.entries(t.fields).map(([k, check]) => [k, check(body[k], k)]));
+      t.check?.(next, id, body.force === true);
+      return { ...next, ...t.saved };
+    };
+    const titleOf = (x) => { const v = x.name ?? x.title ?? x.code ?? x.channel ?? x.reason ?? ""; return typeof v === "object" ? v.fr || v.en || "" : v; };
+    const save = (req, action, x, work) => transaction(() => { work(); logActivity(req.user.name, action, { table: name, title: titleOf(x), ...(x.start && { start: x.start, end: x.end }) }); });
+    on("get", `/${name}`, t.read, (_req, res) => res.json(rows()));
+    on("post", `/${name}`, t.write, (req, res) => { const next = clean(req.body); save(req, "added", next, () => insert(name, { ...next, ...t.created?.() })); res.json(rows()); });
+    on("put", `/${name}/:id`, t.write, (req, res) => { const { id } = row(Number(req.params.id) || 0); const next = clean(req.body, id); save(req, "changed", next, () => update(name, id, next)); res.json(rows()); });
+    on("delete", `/${name}/:id`, t.write, (req, res) => {
+      const old = row(Number(req.params.id) || 0);
+      // Rooms with history stay: old bookings still point to them.
+      if (name === "rooms" && ["bookings", "blocks", "feeds"].some((x) => get(`SELECT id FROM ${x} WHERE room_id=? LIMIT 1`, old.id))) fail("in_use", 409);
+      save(req, "deleted", old, () => run(`DELETE FROM ${name} WHERE id=?`, old.id));
+      res.json(rows());
+    });
+  }
   return r;
 }

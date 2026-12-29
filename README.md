@@ -9,7 +9,13 @@ Needs Node 22.13 or newer.
     npm run build && npm start       # production, http://localhost:8787
     npm test                         # booking rules, payment records, database updates, calendars, access
 
-The back office is at `/admin`. Set `ADMIN_PASSWORD` in `.env`; otherwise a new password is printed in the terminal at each start.
+The back office is at `/admin`. Create the first account on the computer that runs the site:
+
+    npm run owner amina "Amina Alaoui"
+
+It prints a temporary password, to be replaced at the first sign-in. The same command gives an owner who forgot their password a new one.
+Other people are added in the back office, under Team.
+
 The guide for the team is [docs/guide-equipe.md](docs/guide-equipe.md) (French).
 
 ## Settings that live in `.env`
@@ -17,12 +23,23 @@ Copy `.env.example` to `.env`; each line is explained there. Never commit `.env`
 
 | What | Without it |
 |---|---|
-| `ADMIN_PASSWORD` | a new password at each start |
+| `DATA_KEY` | a key is made in `DATA_DIR/data.key`. It encrypts identity details: keep a copy away from the backups |
 | `SITE_URL` | required to go live |
 | `SMTP_*` | nothing is e-mailed; messages and bookings still reach the back office. Required to go live |
 | `WAVE_API_KEY` | the free Open-Meteo service, which is for non-commercial use only |
 
 Everything else (rooms, prices, texts, photos, hours, rules, company details) is changed in the back office.
+
+## Accounts and access
+| Role | May do |
+|---|---|
+| Owner | everything |
+| Administrator | everything except accounts, backups and opening the site |
+| Team | reservations, calendar, arrivals and departures, messages, writing down a payment. Identity details only from the day of arrival to the departure |
+
+The table is `server/roles.js`. Every back-office route names the permission it needs, and a test walks all of them for each role.
+Passwords are hashed with scrypt. Sessions last 12 hours, or 4 without use, and end when a person signs out or their account changes.
+What is done outside bookings is recorded for one year (Team, Activity); each booking has its own history.
 
 ## Test mode and live mode
 The site starts in test mode with example rooms and prices.
@@ -33,7 +50,8 @@ Test bookings never take places from real ones.
 One Node process serves everything, so a static host is not enough (the site would show, but booking would be closed).
 Choose a host that runs Node with a **persistent disk**, and HTTPS in front. Behind a proxy set `TRUST_PROXY=1`.
 Run a single instance. All data is in `DATA_DIR` (default `data/`): database, uploaded photos, daily backups.
-Daily backups stay on the same disk and cover the database only, so also copy the whole `data/` folder elsewhere regularly.
+Daily backups stay on the same disk and cover the database only, so also copy `data/` elsewhere regularly.
+Keep `data.key` in a different place from those copies: together they reveal the identity details.
 
 ## Bookings and payments
 Guests send a request. It holds the place for 48 hours (Settings) until the house confirms or declines. The site takes no money.
@@ -60,7 +78,8 @@ To go back: stop the site, put the older version of the code back, and replace `
 
 ## Airbnb, Booking.com, Hostelworld
 Back office, "Airbnb, Booking": calendars are exchanged by iCal links. Ours are read every 15 minutes; the platforms refresh on
-their own schedule, so a small risk of double booking remains. Hostelworld needs a channel manager.
+their own schedule, so a small risk of double booking remains. Links must be public `https` addresses: `server/outside.js` refuses
+private networks, also through a redirect. Hostelworld needs a channel manager.
 
 A platform often sends our own bookings back to us. An event that arrives on nights already full is treated as such a copy: its nights stay
 closed here, but it is not passed on to other platforms. It could also be a real sale, so the team is asked to look before confirming a
@@ -69,5 +88,5 @@ request on those nights. If nothing here explains the event for a day, it become
 ## Where things are
 - `src/sections/`, `src/gl/`: the home page and its 3D. `src/pages/`: the other pages. `src/booking/`: booking and the guest's own page. `src/admin/`: back office.
 - `src/i18n/`: original texts in three languages. Changes made in the back office are stored in the database and win over these.
-- `server/`: API, prices and availability (`bookings.js`), status changes and modified stays (`lifecycle.js`), history (`history.js`), payment records (`payments.js`), mail, calendars, back office. `shared/`: rules used by both sides.
+- `server/`: API, prices and availability (`bookings.js`), status changes and modified stays (`lifecycle.js`), history (`history.js`), accounts (`accounts.js`, `roles.js`), protections (`headers.js`, `limits.js`, `outside.js`, `vault.js`), payment records (`payments.js`), mail, calendars, back office. `shared/`: rules used by both sides.
 - Reduced motion, or no usable GPU: visitors get a static version with the same content.

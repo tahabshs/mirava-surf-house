@@ -1,33 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Admin as Context, AskDialog, Btn, call, inputClass } from "./kit.jsx";
+import { Admin as Context, AskDialog, call } from "./kit.jsx";
 import { explain } from "./errors.js";
 import { Bookings, Messages, Planning, Today } from "./Desk.jsx";
 import { Activities, Events, Photos, Prices, Rooms, Settings, Sync, Texts } from "./House.jsx";
+import { ChoosePassword, Login } from "./SignIn.jsx";
+import Team from "./Team.jsx";
 
+/** The last word is the permission a person needs to see the tab (server/roles.js). */
 const TABS = [
-  ["today", "Today", "Aujourd’hui", Today], ["bookings", "Bookings", "Réservations", Bookings], ["planning", "Calendar", "Calendrier", Planning], ["messages", "Messages", "Messages", Messages],
-  ["rooms", "Rooms", "Chambres", Rooms], ["prices", "Seasons and codes", "Saisons et codes", Prices], ["activities", "Activities", "Activités", Activities], ["events", "Rooftop events", "Soirées rooftop", Events],
-  ["texts", "Texts", "Textes", Texts], ["photos", "Photos", "Photos", Photos], ["sync", "Airbnb, Booking", "Airbnb, Booking", Sync], ["settings", "Settings", "Réglages", Settings],
+  ["today", "Today", "Aujourd’hui", Today, "desk"], ["bookings", "Bookings", "Réservations", Bookings, "desk"], ["planning", "Calendar", "Calendrier", Planning, "desk"], ["messages", "Messages", "Messages", Messages, "desk"],
+  ["rooms", "Rooms", "Chambres", Rooms, "house"], ["prices", "Seasons and codes", "Saisons et codes", Prices, "house"], ["activities", "Activities", "Activités", Activities, "house"], ["events", "Rooftop events", "Soirées rooftop", Events, "house"],
+  ["texts", "Texts", "Textes", Texts, "settings"], ["photos", "Photos", "Photos", Photos, "settings"], ["sync", "Airbnb, Booking", "Airbnb, Booking", Sync, "settings"], ["settings", "Settings", "Réglages", Settings, "settings"],
+  ["team", "Team", "Équipe", Team, "owner"],
 ];
-
-function Login({ onDone, tr, error }) {
-  const [password, setPassword] = useState("");
-  return (
-    <form onSubmit={(e) => { e.preventDefault(); onDone(password); }} className="grid min-h-screen place-items-center p-6">
-      <div className="w-full max-w-sm rounded bg-white p-8">
-        <h1 className="text-2xl font-bold">Mirava</h1>
-        <label htmlFor="pw" className="mb-1 mt-6 block text-sm font-semibold">{tr("Back office password", "Mot de passe du back-office")}</label>
-        <input id="pw" type="password" autoComplete="current-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
-        <p role="alert" className="mt-2 min-h-6 text-sm font-semibold text-clay">{error}</p>
-        <Btn type="submit" className="mt-2 w-full">{tr("Sign in", "Se connecter")}</Btn>
-      </div>
-    </form>
-  );
-}
 
 export default function AdminApp() {
   const [lang, setLang] = useState(() => { try { return localStorage.getItem("admin-lang") || "fr"; } catch { return "fr"; } });
-  const [session, setSession] = useState("checking"); // checking | out | in
+  const [session, setSession] = useState(null); // null while checking, then { user, can, choosePassword, noAccount }
+  const [choosing, setChoosing] = useState(false);
   const [tab, setTab] = useState(window.location.hash.slice(1).split("/")[0] || "today");
   const [focus, setFocus] = useState(null); // booking to open
   const [toast, setToast] = useState(null);
@@ -42,45 +32,50 @@ export default function AdminApp() {
     try { localStorage.setItem("admin-lang", lang); } catch { /* ignore */ }
     return () => document.body.classList.remove("office");
   }, [lang]);
-  useEffect(() => { call("/settings").then(() => setSession("in"), () => setSession("out")); }, []);
+  const enter = useCallback(() => call("/session").then(setSession, () => setSession({ user: null })), []);
+  useEffect(() => { enter(); }, [enter]);
 
   /** Shows a message. Errors arrive as objects, good news as text. */
   const say = useCallback((what, good = false) => {
-    if (what?.code === "signed_out") { setSession("out"); return; }
+    if (what?.code === "signed_out" || what?.code === "choose_password") { enter(); return; }
     const text = typeof what === "string" ? what : explain(what, tr);
     setToast({ text, good });
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setToast(null), 5000);
-  }, [tr]);
+  }, [tr, enter]);
   const open = useCallback((id, booking = null) => { setTab(id); setFocus(booking); history.replaceState(null, "", "#" + id); window.scrollTo(0, 0); }, []);
   /** Asks in the page. Resolves to the values typed, or null. */
   const [question, setQuestion] = useState(null);
   const ask = useCallback((q) => new Promise((resolve) => setQuestion({ ...q, answer: (v) => { setQuestion(null); resolve(v); } })), []);
-  const value = useMemo(() => ({ lang, say, open, ask }), [lang, say, open, ask]);
+  const value = useMemo(() => ({ lang, say, open, ask, me: session?.user, can: session?.can || [] }), [lang, say, open, ask, session]);
 
-  const login = (password) => call("/login", "POST", { password }).then(() => { setToast(null); setSession("in"); }, say);
-  const logout = () => call("/logout", "POST", {}).finally(() => setSession("out"));
-  if (session === "checking") return <div className="min-h-screen bg-foam" />;
-  if (session === "out") return <div className="bg-foam text-ink"><Login onDone={login} tr={tr} error={toast?.text} /></div>;
+  const login = (body) => call("/login", "POST", body).then(enter);
+  const logout = () => call("/logout", "POST", {}).finally(() => { setToast(null); setChoosing(false); enter(); });
+  if (!session) return <div className="min-h-screen bg-foam" />;
+  if (!session.user) return <Login onLogin={login} noAccount={session.noAccount} tr={tr} />;
+  if (session.choosePassword || choosing)
+    return <ChoosePassword tr={tr} forced={session.choosePassword} onCancel={session.choosePassword ? logout : () => setChoosing(false)} onSave={(body) => call("/password", "POST", body).then(enter).then(() => { setChoosing(false); say(tr("Password changed", "Mot de passe modifié"), true); })} />;
 
-  const Tab = (TABS.find(([id]) => id === tab) || TABS[0])[3];
+  const tabs = TABS.filter(([, , , , permission]) => session.can.includes(permission));
+  const [shownTab, , , Tab] = tabs.find(([id]) => id === tab) || tabs[0];
   return (
     <Context.Provider value={value}>
       <div className="min-h-screen bg-foam text-ink lg:grid lg:grid-cols-[220px_1fr]">
         <aside className="bg-ink text-foam lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto">
           <div className="flex items-center justify-between gap-4 p-4 lg:block">
             <img src="/assets/word.webp" alt="Mirava" className="h-6 w-auto" />
-            <div className="flex gap-4 text-sm lg:mt-3">
+            <div className="flex flex-wrap justify-end gap-x-4 gap-y-1 text-sm lg:mt-3 lg:justify-start">
+              <button type="button" onClick={() => setChoosing(true)} title={tr("Change my password", "Changer mon mot de passe")} className="font-semibold underline lg:w-full lg:text-start">{session.user.name}</button>
               <button type="button" onClick={() => setLang(lang === "fr" ? "en" : "fr")} className="underline">{lang === "fr" ? "English" : "Français"}</button>
               <a href="/" target="_blank" rel="noreferrer" className="underline">{tr("Site", "Site")}</a>
               <button type="button" onClick={logout} className="underline">{tr("Sign out", "Quitter")}</button>
             </div>
           </div>
-          <nav aria-label="Back office"><ul className="flex overflow-x-auto px-2 pb-2 lg:block">{TABS.map(([id, en, fr]) => (
-            <li key={id}><button type="button" onClick={() => open(id)} aria-current={tab === id ? "page" : undefined} className="w-full whitespace-nowrap rounded px-3 py-2 text-start text-[15px] hover:bg-foam/10 aria-[current]:bg-sun aria-[current]:font-bold aria-[current]:text-ink">{tr(en, fr)}</button></li>
+          <nav aria-label="Back office"><ul className="flex overflow-x-auto px-2 pb-2 lg:block">{tabs.map(([id, en, fr]) => (
+            <li key={id}><button type="button" onClick={() => open(id)} aria-current={shownTab === id ? "page" : undefined} className="w-full whitespace-nowrap rounded px-3 py-2 text-start text-[15px] hover:bg-foam/10 aria-[current]:bg-sun aria-[current]:font-bold aria-[current]:text-ink">{tr(en, fr)}</button></li>
           ))}</ul></nav>
         </aside>
-        <main className="min-w-0 p-4 md:p-8"><Tab key={tab + (focus || "")} focus={focus} /></main>
+        <main className="min-w-0 p-4 md:p-8"><Tab key={shownTab + (focus || "")} focus={focus} /></main>
       </div>
       {question && <AskDialog {...question} />}
       <p role="status" className={toast ? `pointer-events-none fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded px-5 py-3 font-semibold shadow-xl ${toast.good ? "bg-glass text-white" : "bg-clay text-white"}` : "sr-only"}>{toast?.text}</p>

@@ -150,7 +150,30 @@ CREATE TRIGGER booking_events_never_change BEFORE UPDATE ON booking_events BEGIN
 CREATE TRIGGER booking_events_never_deleted BEFORE DELETE ON booking_events BEGIN SELECT RAISE(ABORT, 'History is never deleted'); END;
 `;
 
-export const MIGRATIONS = [FIRST_TABLES, MANUAL_PAYMENTS, SAFE_BOOKINGS];
+/** 4. One account per person instead of a shared password, a record of what is done, and identity details written encrypted. */
+const ACCOUNTS = `
+CREATE TABLE users (
+  id INTEGER PRIMARY KEY, login TEXT NOT NULL UNIQUE COLLATE NOCASE, name TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('OWNER','ADMIN','STAFF')),
+  password TEXT NOT NULL, temporary_until TEXT, active INTEGER NOT NULL DEFAULT 1, created TEXT NOT NULL, last_sign_in TEXT);
+CREATE TABLE sessions (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), created TEXT NOT NULL, seen TEXT NOT NULL, expires TEXT NOT NULL);
+CREATE INDEX sessions_user ON sessions(user_id);
+CREATE TABLE sign_in_tries (id INTEGER PRIMARY KEY, at TEXT NOT NULL, login TEXT NOT NULL, address TEXT NOT NULL);
+CREATE INDEX sign_in_tries_at ON sign_in_tries(at);
+CREATE TABLE activity (id INTEGER PRIMARY KEY, at TEXT NOT NULL, author TEXT NOT NULL, action TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}');
+CREATE TRIGGER activity_never_changes BEFORE UPDATE ON activity BEGIN SELECT RAISE(ABORT, 'The activity record is never changed'); END;
+CREATE TRIGGER activity_kept_one_year BEFORE DELETE ON activity WHEN OLD.at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 year')
+  BEGIN SELECT RAISE(ABORT, 'The activity record is kept for one year'); END;
+ALTER TABLE bookings ADD COLUMN asked_from TEXT; -- disguised address of an unanswered request, erased with the answer
+DELETE FROM settings WHERE key = 'secret'; -- signed the old shared sign-in
+`;
+function accounts(db, { seal }) {
+  db.exec(ACCOUNTS);
+  const write = db.prepare("UPDATE checkins SET data=? WHERE booking_id=?");
+  for (const c of db.prepare("SELECT booking_id, data FROM checkins").all()) write.run(seal(JSON.parse(c.data), c.booking_id), c.booking_id);
+}
+
+/** Each step is a text of SQL, or a function when the data itself has to be rewritten. */
+export const MIGRATIONS = [FIRST_TABLES, MANUAL_PAYMENTS, SAFE_BOOKINGS, accounts];
 
 const versionOf = (db) => db.prepare("PRAGMA user_version").get().user_version;
 
@@ -170,7 +193,7 @@ export function copyDatabase(db, file) {
 }
 
 /** Brings the database to the current version. Each step fully succeeds or leaves the data as it was. */
-export function migrate(db, { backupDir, steps = MIGRATIONS, log = console.log } = {}) {
+export function migrate(db, { backupDir, steps = MIGRATIONS, log = console.log, seal } = {}) {
   let version = versionOf(db);
   if (version > steps.length) throw new Error(`This database is at version ${version}, but this copy of Mirava only knows version ${steps.length}. Install the newer version of the site.`);
   if (version === steps.length) return version;
@@ -186,7 +209,8 @@ export function migrate(db, { backupDir, steps = MIGRATIONS, log = console.log }
       try {
         version = versionOf(db); // another process may just have done it
         if (version < steps.length) {
-          db.exec(steps[version]);
+          const step = steps[version];
+          if (typeof step === "function") step(db, { seal }); else db.exec(step);
           const broken = db.prepare("PRAGMA foreign_key_check").all();
           if (broken.length) throw new Error(`Step ${version + 1} would leave ${broken.length} broken links`);
           version += 1;

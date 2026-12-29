@@ -3,7 +3,29 @@
 Ce guide explique comment gérer le site au quotidien. Aucune connaissance technique n’est nécessaire.
 
 ## Se connecter
-Ouvrez l’adresse du site suivie de `/admin` et entrez le mot de passe. Le lien « English » change la langue du back-office. Cliquez sur « Quitter » sur un ordinateur partagé.
+Ouvrez l’adresse du site suivie de `/admin`, puis entrez votre identifiant et votre mot de passe. Chaque personne a son propre compte : ne le partagez pas, car l’historique note qui a fait quoi.
+- **Première connexion** : le propriétaire vous donne un mot de passe provisoire, valable 48 heures. Le site vous demande aussitôt d’en choisir un autre, d’au moins 12 caractères.
+- **Changer de mot de passe** : cliquez sur votre nom, en haut du menu.
+- **Mot de passe oublié** : le propriétaire vous en donne un provisoire dans « Équipe ».
+- **Trop d’essais** : après 5 erreurs, attendez 15 minutes.
+- **Ordinateur partagé** : cliquez sur « Quitter ». Sans activité pendant 4 heures, la session se ferme seule.
+
+Le lien « English » change la langue du back-office.
+
+### Qui peut faire quoi
+| | Propriétaire | Administrateur | Équipe |
+|---|---|---|---|
+| Réservations, calendrier, arrivées et départs, messages | Oui | Oui | Oui |
+| Noter un paiement | Oui | Oui | Oui |
+| Remboursements, corrections, garder un ancien prix, annuler un séjour payé | Oui | Oui | Non |
+| Pièces d’identité | Oui | Oui | Du jour d’arrivée au départ du client |
+| Chambres, prix, codes, textes, photos, réglages, exports | Oui | Oui | Non |
+| Comptes, sauvegardes, ouverture aux vrais clients | Oui | Non | Non |
+
+Les menus que votre compte ne permet pas n’apparaissent pas.
+
+### Équipe (propriétaire)
+« Ajouter une personne » crée un compte et affiche son mot de passe provisoire une seule fois. Quand quelqu’un quitte la maison, ouvrez son compte et décochez « Peut se connecter » : ses appareils sont déconnectés aussitôt. « Activité » montre les connexions et les changements de la dernière année.
 
 ## Chaque matin : Aujourd’hui
 - **À confirmer** : demandes en attente. Ouvrez-les, puis « Confirmer la demande » ou « Refuser ». Sans réponse, la place est libérée après 48 h (modifiable dans Réglages).
@@ -20,7 +42,7 @@ Ouvrez l’adresse du site suivie de `/admin` et entrez le mot de passe. Le lien
 - **Clic par erreur** : « Revenir sur… » annule la dernière étape, tant que la place est libre.
 - **Historique** : en bas de chaque réservation, qui a fait quoi et quand. Il ne peut pas être modifié.
 - **Client marocain** : le séjour minimum est de 2 nuits au lieu de 4. Vérifiez la pièce d’identité à l’arrivée.
-- **Fiche d’arrivée** : si le client l’a remplie en ligne, ses informations sont en bas de la réservation, pour la télédéclaration des nuitées. Elles s’effacent seules après le délai choisi dans Réglages.
+- **Fiche d’arrivée** : si le client l’a remplie en ligne, ses informations sont en bas de la réservation, pour la télédéclaration des nuitées. Cliquez sur « Afficher les informations » : chaque ouverture est enregistrée. Elles s’effacent seules après le délai choisi dans Réglages.
 - **Comptabilité** : « Export comptable » donne un fichier qui s’ouvre dans Excel.
 
 ### Modifier un séjour

@@ -2,6 +2,7 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { all, get, insert, now, run, settings, transaction } from "./db.js";
 import { logEvent } from "./history.js";
+import { disguise, seal } from "./vault.js";
 import { mailBooking, mailStatus } from "./mail.js";
 import { addDays, eachNight, isDate, MAX_GUESTS, MAX_NIGHTS, nightPrice, nightsBetween, refundPercent, todayInMorocco, unitsNeeded } from "../shared/stay.js";
 
@@ -136,7 +137,19 @@ export const text = (v, max) => String(v ?? "").replace(/[\u0000-\u0008\u000b-\u
 const personName = (v) => text(v, 120).replace(/^[[{\s]+/, "");
 export const validEmail = (v) => /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/.test(v) && v.length < 200;
 
-export function createBooking(input) {
+/** What one visitor may ask for before the house has answered: enough for a large family or a group, not enough to empty the calendar. */
+const MAX_OPEN = 3;
+const MAX_HELD = 180; // beds or rooms, times nights
+function checkOpenRequests(guest, q, from) {
+  const digits = (p) => p.replace(/\D/g, "").slice(-9);
+  const mine = all("SELECT email, phone, asked_from, units, arrival, departure FROM bookings WHERE status='REQUESTED' AND hold_until>? AND test=?", now(), isTest())
+    .filter((b) => b.email.toLowerCase() === guest.email.toLowerCase() || digits(b.phone) === digits(guest.phone) || (from && b.asked_from === from));
+  const held = mine.reduce((n, b) => n + b.units * nightsBetween(b.arrival, b.departure), q.units * q.nights);
+  if (mine.length >= MAX_OPEN || held > MAX_HELD) fail("open_requests", 429);
+}
+
+export function createBooking(input, { address = "" } = {}) {
+  const from = address ? disguise(address) : null;
   const guest = { name: personName(input.name), email: text(input.email, 200), phone: text(input.phone, 40), notes: text(input.notes, 1500) };
   if (guest.name.length < 2) fail("name");
   if (!validEmail(guest.email)) fail("email");
@@ -145,12 +158,13 @@ export function createBooking(input) {
   return transaction(() => {
     const q = quote(input);
     if (q.promoError) fail("promo");
+    checkOpenRequests(guest, q, from);
     if (Number.isInteger(input.expected) && input.expected !== q.total) fail("price_changed", 409, { total: q.total });
     const id = insert("bookings", {
       ...guest, ref: newRef(), token: randomBytes(18).toString("base64url"), created: now(), status: "REQUESTED", test: isTest(),
       lang: ["en", "fr", "ar"].includes(input.lang) ? input.lang : "en", profile: q.profile, arrival: q.arrival, departure: q.departure,
       guests: q.guests, room_id: q.roomId, units: q.units, lines: q.lines, promo: q.promo, total: q.total, deposit: q.deposit,
-      hold_until: inFuture(settings().requestHours * 36e5),
+      hold_until: inFuture(settings().requestHours * 36e5), asked_from: from,
     });
     logEvent(id, "created", "Guest", { total: q.total });
     const booking = byId(id);
@@ -209,7 +223,7 @@ export function saveCheckin(b, guests) {
   if (!Array.isArray(guests) || !guests.length || guests.length > b.guests) fail("checkin");
   const data = guests.map((g) => Object.fromEntries(CHECKIN_FIELDS.map((k) => [k, text(g?.[k], 120)])));
   if (data.some((g) => !g.name || !isDate(g.birth) || !g.nationality || !g.documentNumber)) fail("checkin");
-  run("INSERT INTO checkins (booking_id, created, data) VALUES (?,?,?) ON CONFLICT(booking_id) DO UPDATE SET data=excluded.data, created=excluded.created", b.id, now(), JSON.stringify(data));
+  run("INSERT INTO checkins (booking_id, created, data) VALUES (?,?,?) ON CONFLICT(booking_id) DO UPDATE SET data=excluded.data, created=excluded.created", b.id, now(), seal(data, b.id));
 }
 /** Identity details are deleted once they are no longer needed. */
 export const purgeCheckins = () =>

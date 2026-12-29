@@ -6,8 +6,12 @@ import { env } from "./env.js";
 import { ApiError, availability, byKey, createBooking, fail, guestView, purgeCheckins, quote, saveCheckin, validEmail } from "./bookings.js";
 import { cancelBooking, expireHolds } from "./lifecycle.js";
 import { exportFeed, stayCalendar, syncFeeds } from "./ical.js";
-import { flushMail, mailMessage, mailStatus, rememberBase } from "./mail.js";
-import { adminRouter, backup } from "./admin.js";
+import { flushMail, mailMessage, mailStatus } from "./mail.js";
+import { adminRouter, backup, purgePhotos } from "./admin.js";
+import { hasPeople, purgeSessions } from "./accounts.js";
+import { inlineScripts, sameOrigin, securityHeaders } from "./headers.js";
+import { purgeActivity } from "./history.js";
+import { limit, visitorOf } from "./limits.js";
 import { publicSite, renderHtml, sitemap } from "./site.js";
 import { fetchWaves } from "../shared/waves.js";
 import { addDays, isDate, nightsBetween, todayInMorocco } from "../shared/stay.js";
@@ -26,60 +30,49 @@ async function getWaves() {
   }
 }
 
-/** At most `max` calls per visitor in a sliding window. */
-function limit(max, minutes) {
-  const seen = new Map();
-  setInterval(() => seen.clear(), 36e5).unref();
-  return (req, _res, next) => {
-    const recent = (seen.get(req.ip) || []).filter((t) => t > Date.now() - minutes * 6e4);
-    if (recent.length >= max) fail("too_many", 429);
-    seen.set(req.ip, [...recent, Date.now()]);
-    next();
-  };
-}
+/** Only for the page being answered. Links in e-mails never use it. */
 const baseOf = (req) => env.siteUrl || `${req.protocol}://${req.get("host")}`;
 
 export function createApp({ dist } = {}) {
   const app = express();
+  const template = dist && readFileSync(path.join(dist, "index.html"), "utf8");
   app.disable("x-powered-by");
   app.set("trust proxy", env.trustProxy ? 1 : false);
-  app.use((req, res, next) => {
-    res.set({ "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin", "X-Frame-Options": "SAMEORIGIN" });
-    if (req.secure) res.set("Strict-Transport-Security", "max-age=31536000");
-    rememberBase(baseOf(req));
+  app.use(securityHeaders(template ? inlineScripts(template) : []));
+
+  const api = express.Router();
+  api.use(sameOrigin, express.json({ limit: "400kb" }), (req, _res, next) => { // a body is always an object, even when nothing was sent
+    if (!Buffer.isBuffer(req.body)) req.body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
     next();
   });
 
-  const api = express.Router();
-  api.use(express.json({ limit: "400kb" }));
-
-  api.get("/site", (_req, res) => res.set("Cache-Control", "no-store").json(publicSite()));
-  api.get("/waves", async (_req, res) => {
+  api.get("/site", limit(120, 5), (_req, res) => res.set("Cache-Control", "no-store").json(publicSite()));
+  api.get("/waves", limit(60, 5), async (_req, res) => {
     const w = await getWaves().catch(() => fail("waves", 503));
     res.set("Cache-Control", "public, max-age=300").json(w);
   });
-  api.get("/availability", (req, res) => {
+  api.get("/availability", limit(120, 5), (req, res) => {
     const from = isDate(req.query.from) && req.query.from > todayInMorocco() ? req.query.from : todayInMorocco();
     const to = isDate(req.query.to) && req.query.to > from ? req.query.to : addDays(from, 62);
     if (nightsBetween(from, to) > 400) fail("dates");
     res.set("Cache-Control", "no-store").json({ from, to, rooms: availability(from, to) });
   });
-  api.post("/quote", (req, res) => res.json(quote(req.body || {})));
+  api.post("/quote", limit(240, 5), (req, res) => res.json(quote(req.body)));
 
   api.post("/bookings", limit(8, 15), (req, res) => {
-    if (req.body?.website) fail("invalid"); // hidden field that only robots fill in
-    const b = createBooking(req.body || {});
+    if (req.body.website) fail("invalid"); // hidden field that only robots fill in
+    const b = createBooking(req.body, { address: visitorOf(req.ip) });
     flushMail();
     res.json({ ref: b.ref, key: b.token });
   });
-  const mine = (req) => byKey(req.params.ref, req.query.key || req.body?.key);
+  const mine = (req) => byKey(req.params.ref, req.query.key || req.body.key);
   api.get("/bookings/:ref", limit(120, 5), (req, res) => { expireHolds(); res.set("Cache-Control", "no-store").json(guestView(mine(req))); });
-  api.post("/bookings/:ref/cancel", (req, res) => { const b = cancelBooking(mine(req), { by: "guest", reason: req.body.reason }); flushMail(); res.json(guestView(b)); });
-  api.post("/bookings/:ref/checkin", (req, res) => { const b = mine(req); saveCheckin(b, req.body.guests); res.json(guestView(b)); });
-  api.get("/bookings/:ref/calendar.ics", (req, res) => res.set({ "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'attachment; filename="mirava.ics"' }).send(stayCalendar(mine(req))));
+  api.post("/bookings/:ref/cancel", limit(20, 15), (req, res) => { const b = cancelBooking(mine(req), { by: "guest", reason: req.body.reason }); flushMail(); res.json(guestView(b)); });
+  api.post("/bookings/:ref/checkin", limit(20, 15), (req, res) => { const b = mine(req); saveCheckin(b, req.body.guests); res.json(guestView(b)); });
+  api.get("/bookings/:ref/calendar.ics", limit(60, 5), (req, res) => res.set({ "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'attachment; filename="mirava.ics"' }).send(stayCalendar(mine(req))));
 
   api.post("/message", limit(6, 15), (req, res) => {
-    const { subject, email, fields, trap } = req.body || {};
+    const { subject, email, fields, trap } = req.body;
     if (trap) return res.json({ stored: true, emailed: true });
     if (!validEmail(String(email || "")) || !fields || typeof fields !== "object") fail("invalid");
     const rows = Object.fromEntries(Object.entries(fields).slice(0, 20).map(([k, v]) => [String(k).slice(0, 80), String(v).slice(0, 4000)]));
@@ -91,7 +84,7 @@ export function createApp({ dist } = {}) {
   });
   api.post("/visit", limit(120, 5), (req, res) => {
     // Counts pages, not people: no cookie, no address, nothing personal.
-    const { lang, page } = parsePath(String(req.body?.path || ""));
+    const { lang, page } = parsePath(String(req.body.path || ""));
     if (lang && page !== null && !/bot|crawl|spider|headless/i.test(req.get("user-agent") || "bot"))
       run("INSERT INTO visits (day, page, lang, count) VALUES (?,?,?,1) ON CONFLICT(day, page, lang) DO UPDATE SET count=count+1", todayInMorocco(), page || "home", lang);
     res.status(204).end();
@@ -100,7 +93,7 @@ export function createApp({ dist } = {}) {
   api.use(() => fail("not_found", 404));
   app.use("/api", api);
 
-  app.get("/calendar/:file", (req, res) => {
+  app.get("/calendar/:file", limit(60, 5), (req, res) => {
     const feed = exportFeed(req.params.file.replace(/\.ics$/, ""));
     if (!feed) return res.status(404).end();
     res.set({ "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "no-store" }).send(feed);
@@ -108,7 +101,6 @@ export function createApp({ dist } = {}) {
   app.use("/uploads", express.static(path.join(env.dataDir, "uploads"), { immutable: true, maxAge: "365d", index: false }), (_req, res) => res.status(404).end());
 
   if (dist) {
-    const template = readFileSync(path.join(dist, "index.html"), "utf8");
     app.get("/robots.txt", (req, res) => res.type("text/plain").send(`User-agent: *\nDisallow: /admin\nDisallow: /api/\nSitemap: ${baseOf(req)}/sitemap.xml\n`));
     app.get("/sitemap.xml", (req, res) => res.type("application/xml").send(sitemap(baseOf(req))));
     app.use("/assets", express.static(path.join(dist, "assets"), { maxAge: "7d", index: false }), (_req, res) => res.status(404).end());
@@ -132,8 +124,9 @@ export function createApp({ dist } = {}) {
 /** Jobs that keep the house in order. Returns a function that stops them. */
 export function startJobs() {
   mkdirSync(path.join(env.dataDir, "backups"), { recursive: true });
+  if (!hasPeople()) console.log('\n  Nobody can open the back office yet. Create the first account:\n  npm run owner <sign-in name> "<full name>"\n');
   const safely = (work) => async () => { try { await work(); } catch (error) { console.error(error); } };
-  const daily = safely(() => { purgeCheckins(); if (!existsSync(path.join(env.dataDir, "backups", `mirava-${todayInMorocco()}.db`))) backup(); });
+  const daily = safely(() => { purgeCheckins(); purgeSessions(); purgeActivity(); purgePhotos(); if (!existsSync(path.join(env.dataDir, "backups", `mirava-${todayInMorocco()}.db`))) backup(); });
   const timers = [
     setInterval(safely(() => { expireHolds(); return flushMail(); }), 3e4),
     setInterval(safely(() => syncFeeds()), 15 * 6e4),

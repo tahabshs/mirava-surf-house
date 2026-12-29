@@ -4,11 +4,13 @@ import { DatabaseSync } from "node:sqlite";
 import { env } from "./env.js";
 import { migrate } from "./migrations.js";
 import { seed } from "./seed.js";
+import { seal } from "./vault.js";
 
 mkdirSync(path.join(env.dataDir, "uploads"), { recursive: true });
 export const db = new DatabaseSync(path.join(env.dataDir, "mirava.db"));
 db.exec("PRAGMA busy_timeout = 4000");
-migrate(db, { backupDir: path.join(env.dataDir, "backups") });
+db.exec("PRAGMA secure_delete = ON"); // what is deleted is really overwritten in the file
+migrate(db, { backupDir: path.join(env.dataDir, "backups"), seal });
 
 const statements = new Map();
 const prepare = (sql) => {

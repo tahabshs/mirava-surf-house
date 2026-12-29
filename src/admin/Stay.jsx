@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import ChangeStay from "./ChangeStay.jsx";
 import Payments from "./Payments.jsx";
-import { Box, Btn, call, Field, inputClass, mad, nameOf, shortDate, Status, useAdmin, useLoad, useStatusName, useTr } from "./kit.jsx";
+import { Box, Btn, call, Field, inputClass, mad, nameOf, shortDate, Status, useAdmin, useCan, useLoad, useStatusName, useTr } from "./kit.jsx";
 
 const LANGUAGES = [["fr", "Français"], ["en", "English"], ["ar", "العربية"]];
 
@@ -53,11 +53,30 @@ function History({ events, rooms }) {
   );
 }
 
+const IDENTITY = ["name", "birth", "nationality", "documentType", "documentNumber", "residence", "from", "to", "entry"];
+/** Identity details are fetched only when someone asks to see them, and the server writes down who did. */
+function CheckinForm({ booking: b }) {
+  const tr = useTr();
+  const { say } = useAdmin();
+  const [guests, setGuests] = useState(null);
+  const heads = [tr("Name", "Nom"), tr("Born", "Né(e) le"), tr("Nationality", "Nationalité"), "Document", "N°", tr("Residence", "Résidence"), tr("From", "Provenance"), tr("To", "Destination"), tr("Entry stamp", "Tampon")];
+  return (
+    <>
+      <h3 className="mb-2 mt-8 border-t border-ink/20 pt-5 text-lg font-bold">{tr("Check-in form (for the overnight stay declaration)", "Fiche d’arrivée (pour la télédéclaration des nuitées)")}</h3>
+      {!b.checkin && <p className="text-ink/75">{tr("Not filled in yet.", "Pas encore remplie.")}</p>}
+      {b.checkin && !b.checkin.open && <p className="text-ink/75">{tr("Filled in. You can open it from the day of arrival until the guest leaves.", "Remplie. Vous pourrez l’ouvrir du jour d’arrivée jusqu’au départ du client.")}</p>}
+      {b.checkin?.open && !guests && <><p className="mb-3 text-ink/75">{tr("Identity details. Opening them is recorded.", "Pièces d’identité. Chaque ouverture est enregistrée.")}</p><Btn tone="plain" onClick={() => call(`/bookings/${b.id}/identity`).then((x) => setGuests(x.guests), say)}>{tr("Show the details", "Afficher les informations")}</Btn></>}
+      {guests && <div className="overflow-x-auto"><table className="w-full whitespace-nowrap text-sm"><thead><tr>{heads.map((h) => <th key={h} className="pe-4 text-start">{h}</th>)}</tr></thead><tbody>{guests.map((g, i) => <tr key={i} className="border-t border-ink/15">{IDENTITY.map((k) => <td key={k} className="py-1.5 pe-4">{g[k]}</td>)}</tr>)}</tbody></table></div>}
+    </>
+  );
+}
+
 /** One booking, with only the actions the server allows today. */
 export default function Stay({ id, rooms, close, onChange }) {
   const tr = useTr();
   const { lang, say, ask } = useAdmin();
   const statusName = useStatusName();
+  const can = useCan();
   const [b, , setB] = useLoad("/bookings/" + id);
   const [note, setNote] = useState("");
   const [changing, setChanging] = useState(false);
@@ -111,6 +130,7 @@ export default function Stay({ id, rooms, close, onChange }) {
       {b.status === "REQUESTED" && <p className="mt-2 font-semibold">{b.can.includes("change") ? tr("Place held until", "Place gardée jusqu’au") + " " + new Date(b.hold_until).toLocaleString(lang === "fr" ? "fr-FR" : "en-GB", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : tr("The time to answer has passed: its place may be gone.", "Le délai de réponse est passé : sa place n’est peut-être plus libre.")}</p>}
       {b.doubts.length > 0 && <p className="mt-2 font-semibold text-clay">{tr("Another calendar shows a stay on these nights. Check it before you confirm.", "Un autre calendrier indique un séjour à ces dates. Vérifiez avant de confirmer.")}</p>}
       {b.can.length > 0 && !changing && <div className="mt-4 flex flex-wrap gap-2">{b.can.map((k) => { const [label, tone, go] = BUTTONS[k]; return <Btn key={k} tone={tone} disabled={busy} onClick={go}>{label}</Btn>; })}</div>}
+      {!can("money") && b.paid > 0 && b.status === "CONFIRMED" && <p className="mt-3 text-sm">{tr("Money was received: only an administrator can cancel this stay.", "De l’argent a été reçu : seul un administrateur peut annuler ce séjour.")}</p>}
       {changing && <ChangeStay booking={b} rooms={rooms} onSaved={saved} close={() => setChanging(false)} />}
       <div className="mt-6 grid gap-8 lg:grid-cols-3">
         <div><dl className="space-y-1.5">{info.map(([k, v]) => <div key={k} className="grid grid-cols-[8rem_1fr] gap-2"><dt className="text-ink/75">{k}</dt><dd className="break-words font-semibold">{v}</dd></div>)}</dl><button type="button" className="mt-3 text-sm underline" onClick={contact}>{tr("Correct the contact details", "Corriger les coordonnées")}</button></div>
@@ -121,8 +141,7 @@ export default function Stay({ id, rooms, close, onChange }) {
         <div><label htmlFor="sn" className="text-sm font-semibold">{tr("Private note", "Note interne")}</label><textarea id="sn" rows="4" value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => note !== b.staff_note && act("note", { note })} className={inputClass} /></div>
       </div>
       <Payments booking={b} onSaved={saved} />
-      <h3 className="mb-2 mt-8 border-t border-ink/20 pt-5 text-lg font-bold">{tr("Check-in form (for the overnight stay declaration)", "Fiche d’arrivée (pour la télédéclaration des nuitées)")}</h3>
-      {b.checkin ? <div className="overflow-x-auto"><table className="w-full whitespace-nowrap text-sm"><thead><tr className="text-start">{[tr("Name", "Nom"), tr("Born", "Né(e) le"), tr("Nationality", "Nationalité"), "Document", "N°", tr("Residence", "Résidence"), tr("From", "Provenance"), tr("To", "Destination"), tr("Entry stamp", "Tampon")].map((h) => <th key={h} className="pe-4 text-start">{h}</th>)}</tr></thead><tbody>{b.checkin.data.map((g, i) => <tr key={i} className="border-t border-ink/15">{["name", "birth", "nationality", "documentType", "documentNumber", "residence", "from", "to", "entry"].map((k) => <td key={k} className="py-1.5 pe-4">{g[k]}</td>)}</tr>)}</tbody></table></div> : <p className="text-ink/75">{tr("Not filled in yet.", "Pas encore remplie.")}</p>}
+      <CheckinForm booking={b} />
       <History events={b.events} rooms={rooms} />
     </Box>
   );

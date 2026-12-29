@@ -4,6 +4,8 @@ import { api } from "../lib/site.js";
 /* Back-office words live beside their use: tr("English", "Français"). */
 export const Admin = createContext(null);
 export const useAdmin = () => useContext(Admin);
+/** Hides what this person may not do. The server checks again: this only avoids useless buttons. */
+export const useCan = () => { const { can } = useAdmin(); return (permission) => can.includes(permission); };
 export const useTr = () => { const { lang } = useAdmin(); return useCallback((en, fr) => (lang === "fr" ? fr : en), [lang]); };
 
 export const call = (path, method, body) => api("/admin" + path, { method, body });

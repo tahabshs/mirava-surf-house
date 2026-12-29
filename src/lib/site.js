@@ -7,7 +7,8 @@ const EMPTY = {
   rules: { minNights: 4, minNightsMoroccan: 2, depositPercent: 30, euroRate: 10.8, policy: [], requestHours: 48, idRetentionDays: 365 },
   contact: {}, hours: {}, company: {}, texts: {}, photos: {},
 };
-const given = typeof window !== "undefined" ? window.__MIRAVA__ : null;
+const data = typeof document !== "undefined" ? document.getElementById("site-data") : null;
+const given = data ? JSON.parse(data.textContent) : null;
 export const site = { ...EMPTY, ...given, online: Boolean(given) };
 
 /** A picture by its slot name ("s1" is /assets/s1.jpg) unless the back office replaced it. */

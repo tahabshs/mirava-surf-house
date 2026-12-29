@@ -74,7 +74,7 @@ Your database holds one test booking, so nothing real is at risk today.
 - Moving a stay to full dates is refused and leaves the booking unchanged.
 - Changing room prices never changes an existing booking.
 
-## Phase 4: security
+## Phase 4: security (done)
 
 1. Accounts, roles, server-side sessions, password change and reset by the owner (S2, S3, S6).
 2. Sign-in limits by account and address, kept in the database (S7).

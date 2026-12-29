@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { todayInMorocco } from "../../shared/stay.js";
-import { Btn, call, Field, mad, PaymentStatus, shortDate, useAdmin, useTr } from "./kit.jsx";
+import { Btn, call, Field, mad, PaymentStatus, shortDate, useAdmin, useCan, useTr } from "./kit.jsx";
 
 const KINDS = { payment: ["Payment", "Paiement"], deposit: ["Deposit", "Acompte"], refund: ["Refund", "Remboursement"] };
 const METHODS = { cash: ["Cash", "Espèces"], transfer: ["Bank transfer", "Virement"], card: ["Card", "Carte"], other: ["Other", "Autre"] };
@@ -10,6 +10,7 @@ const blank = () => ({ kind: "payment", amount: "", paidOn: todayInMorocco(), me
 export default function Payments({ booking: b, onSaved }) {
   const tr = useTr();
   const { lang, say, ask } = useAdmin();
+  const money = useCan()("money");
   const [line, setLine] = useState(blank);
   const [over, setOver] = useState(null); // what was still owed, once an amount went above it
   const [busy, setBusy] = useState(false);
@@ -17,7 +18,7 @@ export default function Payments({ booking: b, onSaved }) {
   const send = (action, body) => {
     setBusy(true);
     return call(`/bookings/${b.id}/${action}`, "POST", body)
-      .then((x) => { setLine(blank()); setOver(null); onSaved(x); say(tr("Saved", "Enregistré"), true); }, (error) => { if (error.code === "over_total") setOver(error.data.max); say(error); })
+      .then((x) => { setLine(blank()); setOver(null); onSaved(x); say(tr("Saved", "Enregistré"), true); }, (error) => { if (error.code !== "over_total") return say(error); if (money) setOver(error.data.max); return say(money ? error : tr(`Only ${mad(error.data.max)} is owed. Ask an administrator to accept more.`, `Seulement ${mad(error.data.max)} sont dus. Demandez à un administrateur pour accepter plus.`)); })
       .finally(() => setBusy(false));
   };
   const save = (e) => { e.preventDefault(); send(line.kind === "refund" ? "refund" : "payment", { ...line, amount: Number(line.amount) }); };
@@ -27,7 +28,7 @@ export default function Payments({ booking: b, onSaved }) {
   };
   const corrected = new Set(b.payments.map((p) => p.corrects).filter(Boolean));
   const fields = [
-    { k: "kind", label: tr("Type", "Type"), type: "select", options: Object.keys(KINDS).filter((k) => k !== "refund" || b.paid > 0).map((k) => [k, word(KINDS, k)]) },
+    { k: "kind", label: tr("Type", "Type"), type: "select", options: Object.keys(KINDS).filter((k) => k !== "refund" || (money && b.paid > 0)).map((k) => [k, word(KINDS, k)]) },
     { k: "amount", label: tr("Amount in MAD", "Montant en MAD"), type: "number" },
     { k: "paidOn", label: tr("Date", "Date"), type: "date" },
     { k: "method", label: tr("Method", "Mode"), type: "select", options: b.methods.map((m) => [m, word(METHODS, m)]) },
@@ -50,7 +51,7 @@ export default function Payments({ booking: b, onSaved }) {
               <td className="py-2 pe-4">{[p.reference, p.note, p.adjustment !== p.note && p.adjustment].filter(Boolean).join(" · ")}</td>
               <td className="py-2 pe-4">{p.author}</td>
               <td className="whitespace-nowrap py-2 pe-4 text-end font-semibold">{mad(p.amount)}</td>
-              <td className="py-2 text-end">{!p.corrects && !corrected.has(p.id) && <button type="button" disabled={busy} className="underline" onClick={() => correct(p)}>{tr("Correct", "Corriger")}</button>}</td>
+              <td className="py-2 text-end">{money && !p.corrects && !corrected.has(p.id) && <button type="button" disabled={busy} className="underline" onClick={() => correct(p)}>{tr("Correct", "Corriger")}</button>}</td>
             </tr>
           ))}</tbody>
         </table></div>

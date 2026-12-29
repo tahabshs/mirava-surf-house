@@ -50,7 +50,7 @@ export function renderHtml(template, url, base) {
       address: { "@type": "PostalAddress", streetAddress: "Tisaliouine", addressLocality: "Tamraght, Aourir", addressRegion: "Agadir Ida-Outanane", addressCountry: "MA" },
       ...(s.contact.phone && { telephone: s.contact.phone }), ...(s.contact.email && { email: s.contact.email }), ...(s.contact.instagram && { sameAs: [s.contact.instagram] }),
     })}</script>` : "",
-    page === "admin" ? "" : `<script>window.__MIRAVA__=${json(s)}</script>`,
+    page === "admin" ? "" : `<script type="application/json" id="site-data">${json(s)}</script>`,
   ].join("\n");
   return template
     .replace(/<html[^>]*>/, `<html lang="${lang}" dir="${lang === "ar" ? "rtl" : "ltr"}">`)

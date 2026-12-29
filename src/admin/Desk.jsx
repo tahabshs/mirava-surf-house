@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { addDays, eachNight, nightsBetween } from "../../shared/stay.js";
-import { Box, Btn, call, Empty, Field, Head, inputClass, mad, nameOf, PaymentStatus, shortDate, Status, STATUSES, statusTone, useAdmin, useCarefulSave, useLoad, useStatusName, useTr } from "./kit.jsx";
+import { Box, Btn, call, Empty, Field, Head, inputClass, mad, nameOf, PaymentStatus, shortDate, Status, STATUSES, statusTone, useAdmin, useCan, useCarefulSave, useLoad, useStatusName, useTr } from "./kit.jsx";
 import Stay, { NewBooking } from "./Stay.jsx";
 
 /* ---------- today ---------- */
@@ -36,11 +36,13 @@ function Bars({ data, format, label, max }) {
 export function Today() {
   const tr = useTr();
   const { lang, open, say, ask } = useAdmin();
+  const can = useCan();
   const [o, reload] = useLoad("/overview");
   if (!o) return null;
   const row = (b, right) => <li key={b.id}><button type="button" onClick={() => open("bookings", b.id)} className="flex w-full items-center justify-between gap-4 py-2 text-start hover:underline"><span><strong>{b.name}</strong>{b.guests && <span className="text-ink/75">, {b.guests} pers.</span>}</span><span>{right}</span></button></li>;
   const list = (title, rows, right) => <Box title={title}>{rows.length ? <ul className="divide-y divide-ink/10">{rows.map((b) => row(b, right(b)))}</ul> : <p className="text-ink/75">{tr("None", "Aucun")}</p>}</Box>;
   const live = o.mode === "live";
+  const owner = can("owner");
   const ready = o.checklist.every((c) => c.ok || !c.required);
   const setMode = async (mode) => {
     if (mode === "live" && !(await ask({ title: tr("Open the site to real bookings?", "Ouvrir le site aux vraies réservations ?"), text: tr("Test bookings stop counting.", "Les réservations de test ne compteront plus."), yes: tr("Open", "Ouvrir") }))) return;
@@ -59,10 +61,11 @@ export function Today() {
           </ul>
         </Box>
       )}
-      {!live && (
+      {!live && !can("settings") && <p className="mb-5 rounded bg-sun px-5 py-3 font-semibold">{tr("Test mode: these bookings are not real yet.", "Mode test : ces réservations ne sont pas encore réelles.")}</p>}
+      {!live && can("settings") && (
         <Box className="mb-5 border-2 border-ember" title={tr("Test mode: before opening to real guests", "Mode test : avant d’ouvrir aux vrais clients")}>
           <ul className="grid gap-x-8 gap-y-1.5 md:grid-cols-2">{o.checklist.map((c) => <li key={c.id} className="flex gap-2.5"><span aria-hidden="true" className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-xs font-bold ${c.ok ? "bg-glass text-white" : "border-2 border-ink/40"}`}>{c.ok && "✓"}</span><span>{tr(...CHECKS[c.id])}{!c.required && <span className="text-ink/75"> ({tr("optional", "facultatif")})</span>}<span className="sr-only">: {c.ok ? tr("done", "fait") : tr("to do", "à faire")}</span></span></li>)}</ul>
-          <Btn className="mt-4" disabled={!ready} onClick={() => setMode("live")}>{tr("Open to real bookings", "Ouvrir aux vraies réservations")}</Btn>
+          {owner && <Btn className="mt-4" disabled={!ready} onClick={() => setMode("live")}>{tr("Open to real bookings", "Ouvrir aux vraies réservations")}</Btn>}
         </Box>
       )}
       <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
@@ -77,7 +80,7 @@ export function Today() {
         <Box title={tr("Most viewed pages, 30 days", "Pages les plus vues, 30 jours")}><ul>{o.pages.map((p) => <li key={p.page} className="flex justify-between py-0.5"><span>{p.page}</span><strong>{p.count}</strong></li>)}</ul><p className="mt-3 text-sm">{o.languages.map((l) => `${l.lang.toUpperCase()} ${l.count}`).join(", ")}</p></Box>
         <Box title={`${tr("Page views, 30 days:", "Pages vues, 30 jours :")} ${total}`} className="xl:col-span-3"><Bars data={eachNight(addDays(o.today, -29), addDays(o.today, 1)).map((d) => ({ date: d, value: byDay[d] || 0 }))} format={String} label={tr("Views per day", "Vues par jour")} /></Box>
       </div>
-      {live && <p className="mt-8 text-sm"><button type="button" className="underline" onClick={() => setMode("test")}>{tr("Go back to test mode", "Revenir en mode test")}</button></p>}
+      {live && owner && <p className="mt-8 text-sm"><button type="button" className="underline" onClick={() => setMode("test")}>{tr("Go back to test mode", "Revenir en mode test")}</button></p>}
     </>
   );
 }
@@ -87,6 +90,7 @@ export function Today() {
 export function Bookings({ focus }) {
   const tr = useTr();
   const { lang } = useAdmin();
+  const can = useCan();
   const name = useStatusName();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
@@ -96,7 +100,7 @@ export function Bookings({ focus }) {
   const room = useMemo(() => Object.fromEntries((rooms || []).map((r) => [r.id, nameOf(r.name, lang)])), [rooms, lang]);
   return (
     <>
-      <Head title={tr("Bookings", "Réservations")}><a className="rounded border border-ink/30 bg-white px-3.5 py-2 text-sm font-semibold hover:border-ink" href="/api/admin/export/bookings.csv">{tr("Export bookings", "Exporter les réservations")}</a><a className="rounded border border-ink/30 bg-white px-3.5 py-2 text-sm font-semibold hover:border-ink" href="/api/admin/export/payments.csv">{tr("Accounting export", "Export comptable")}</a><Btn onClick={() => setOpen("new")}>{tr("New booking", "Nouvelle réservation")}</Btn></Head>
+      <Head title={tr("Bookings", "Réservations")}>{can("reports") && <><a className="rounded border border-ink/30 bg-white px-3.5 py-2 text-sm font-semibold hover:border-ink" href="/api/admin/export/bookings.csv">{tr("Export bookings", "Exporter les réservations")}</a><a className="rounded border border-ink/30 bg-white px-3.5 py-2 text-sm font-semibold hover:border-ink" href="/api/admin/export/payments.csv">{tr("Accounting export", "Export comptable")}</a></>}<Btn onClick={() => setOpen("new")}>{tr("New booking", "Nouvelle réservation")}</Btn></Head>
       {open === "new" ? <NewBooking close={() => setOpen(null)} onDone={(b) => { setOpen(b.id); reload(); }} /> : open && <Stay key={open} id={open} rooms={rooms || []} close={() => setOpen(null)} onChange={reload} />}
       <div className="mb-4 flex flex-wrap gap-2"><input type="search" aria-label={tr("Search", "Rechercher")} placeholder={tr("Name, reference, e-mail, phone", "Nom, référence, e-mail, téléphone")} value={q} onChange={(e) => setQ(e.target.value)} className={inputClass + " !w-80 max-w-full"} />
         <select aria-label={tr("Status", "Statut")} value={status} onChange={(e) => setStatus(e.target.value)} className={inputClass + " !w-52"}><option value="">{tr("All", "Toutes")}</option>{STATUSES.map((s) => <option key={s} value={s}>{name(s)}</option>)}</select></div>
@@ -165,12 +169,25 @@ export function Planning() {
 
 /* ---------- messages ---------- */
 
+/** Holds guests' private links, so it is not for everybody. */
+function SentMail() {
+  const tr = useTr();
+  const [mail] = useLoad("/outbox");
+  const [show, setShow] = useState(null);
+  if (!mail) return null;
+  return (
+    <>
+      <h2 className="mb-3 mt-10 text-lg font-bold">{tr("E-mails written by the site", "E-mails écrits par le site")}</h2>
+      {mail.length ? <ul className="divide-y divide-ink/10 rounded bg-white">{mail.map((m) => <li key={m.id}><button type="button" onClick={() => setShow(show === m.id ? null : m.id)} className="flex w-full flex-wrap justify-between gap-x-6 px-5 py-3 text-start hover:bg-sun/25"><span>{m.subject}<span className="block text-sm text-ink/75">{m.recipient}</span></span><span className={`text-sm font-semibold ${m.sent ? "" : "text-clay"}`}>{m.sent ? `${tr("sent", "envoyé")} ${m.sent.slice(0, 16).replace("T", " ")}` : m.error || tr("waiting", "en attente")}</span></button>{show === m.id && <iframe title={m.subject} sandbox="" srcDoc={m.html} className="h-[600px] w-full border-t border-ink/10" />}</li>)}</ul> : <Empty>{tr("None yet.", "Aucun.")}</Empty>}
+    </>
+  );
+}
+
 export function Messages() {
   const tr = useTr();
   const [list, reload] = useLoad("/messages");
-  const [mail] = useLoad("/outbox");
-  const [show, setShow] = useState(null);
-  if (!list || !mail) return null;
+  const can = useCan();
+  if (!list) return null;
   return (
     <>
       <Head title="Messages" />
@@ -180,8 +197,7 @@ export function Messages() {
           <dl className="space-y-2 px-5 pb-5">{Object.entries(m.fields).map(([k, v]) => <div key={k}><dt className="text-sm text-ink/75">{k}</dt><dd className="whitespace-pre-line">{v}</dd></div>)}<a className="inline-block font-semibold underline" href={`mailto:${m.email}?subject=${encodeURIComponent("Re: " + m.subject)}`}>{tr("Reply", "Répondre")}</a></dl>
         </details></li>
       ))}</ul> : <Empty>{tr("No message yet.", "Aucun message.")}</Empty>}
-      <h2 className="mb-3 mt-10 text-lg font-bold">{tr("E-mails written by the site", "E-mails écrits par le site")}</h2>
-      {mail.length ? <ul className="divide-y divide-ink/10 rounded bg-white">{mail.map((m) => <li key={m.id}><button type="button" onClick={() => setShow(show === m.id ? null : m.id)} className="flex w-full flex-wrap justify-between gap-x-6 px-5 py-3 text-start hover:bg-sun/25"><span>{m.subject}<span className="block text-sm text-ink/75">{m.recipient}</span></span><span className={`text-sm font-semibold ${m.sent ? "" : "text-clay"}`}>{m.sent ? `${tr("sent", "envoyé")} ${m.sent.slice(0, 16).replace("T", " ")}` : m.error || tr("waiting", "en attente")}</span></button>{show === m.id && <iframe title={m.subject} sandbox="" srcDoc={m.html} className="h-[600px] w-full border-t border-ink/10" />}</li>)}</ul> : <Empty>{tr("None yet.", "Aucun.")}</Empty>}
+      {can("settings") && <SentMail />}
     </>
   );
 }

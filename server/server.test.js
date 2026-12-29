@@ -105,9 +105,7 @@ test("web: private pages need their key, back office needs its password", async 
   for (const gone of ["pay", "demo-pay"]) assert.equal((await post(`/api/bookings/${b.ref}/${gone}`, { key: b.token, accept: true })).status, 404, gone);
   for (const gone of ["callback", "return"]) assert.equal((await post(`/api/pay/cmi/${gone}`, {})).status, 404, gone);
   for (const p of ["overview", "bookings", "settings", "export/payments.csv", "export/backup.db", "rooms"]) assert.equal((await fetch(`${base}/api/admin/${p}`)).status, 401, p);
-  assert.equal((await post("/api/admin/login", { password: "no" })).status, 401);
-  const login = await post("/api/admin/login", { password: "test-password" });
-  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const cookie = await web.as("OWNER");
   const settings = await (await fetch(`${base}/api/admin/settings`, { headers: { cookie } })).json();
   assert.equal(settings.secret, undefined);
   assert.equal((await fetch(`${base}/api/admin/settings`, { headers: { cookie: cookie.slice(0, -2) + "xx" } })).status, 401);

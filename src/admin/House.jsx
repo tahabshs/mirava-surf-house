@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { content } from "../i18n/content.js";
 import { pages } from "../i18n/pages.js";
 import { CATEGORIES, MOMENTS } from "../../shared/stay.js";
-import { Box, Btn, call, Field, Head, inputClass, mad, nameOf, PhotoButton, shortDate, Table, useAdmin, useLoad, useTr } from "./kit.jsx";
+import { calendarProblem } from "./errors.js";
+import { Box, Btn, call, Field, Head, inputClass, mad, nameOf, PhotoButton, shortDate, Table, useAdmin, useCan, useLoad, useTr } from "./kit.jsx";
 
 const Tag = ({ children, tone = "bg-sun" }) => <span className={`rounded px-2 py-0.5 text-xs font-bold ${tone}`}>{children}</span>;
 const L = { en: "", fr: "", ar: "" };
@@ -132,7 +133,7 @@ export function Sync() {
         fields={[{ k: "channel", label: tr("Platform", "Plateforme") }, { k: "room_id", label: tr("Room", "Chambre"), type: "select", options: rooms.map((r) => [r.id, nameOf(r.name, lang)]) }, { k: "units", label: tr("Beds or rooms taken by one booking", "Lits ou chambres pris par réservation"), type: "number" }, { k: "url", label: tr("Their calendar link (https)", "Leur lien de calendrier (https)"), wide: true }]}
         blank={{ channel: "Airbnb", room_id: rooms[0]?.id, units: 1, url: "" }}
         extra={(f) => f.token && <div className="mt-4"><p className="text-sm font-semibold">{tr("Our link, to paste on their site", "Notre lien, à coller chez eux")}</p><input readOnly value={link(f)} onFocus={(e) => e.target.select()} className={inputClass} /></div>}
-        line={(f) => <><strong className="min-w-32">{f.channel}</strong><span className="min-w-40">{room(f.room_id)}</span><span className={f.last_error ? "font-semibold text-clay" : ""}>{f.last_error || (f.last_sync ? `${tr("read", "lu")} ${f.last_sync.slice(0, 16).replace("T", " ")}` : tr("not read yet", "pas encore lu"))}</span></>} />
+        line={(f) => <><strong className="min-w-32">{f.channel}</strong><span className="min-w-40">{room(f.room_id)}</span><span className={f.last_error ? "font-semibold text-clay" : ""}>{f.last_error ? calendarProblem(f.last_error, tr) : (f.last_sync ? `${tr("read", "lu")} ${f.last_sync.slice(0, 16).replace("T", " ")}` : tr("not read yet", "pas encore lu"))}</span></>} />
       <Btn tone="plain" className="mt-4" onClick={() => call("/sync", "POST", {}).then(() => { setVersion((v) => v + 1); again(); say(tr("Calendars read", "Calendriers lus"), true); }, say)}>{tr("Read them now", "Les lire maintenant")}</Btn>
       {overlaps.length > 0 && <Box className="mt-8" title={tr("Dates that were already full here", "Dates déjà complètes chez nous")}><p className="mb-3 text-ink/85">{tr("Usually our own booking coming back from the platform. If you do not recognise one, it may be a double booking.", "Le plus souvent, notre propre réservation renvoyée par la plateforme. Si l’une vous est inconnue, c’est peut-être une double réservation.")}</p><ul>{overlaps.map((b) => <li key={b.id}>{b.reason}, {room(b.room_id)}: {b.start} – {b.end}</li>)}</ul></Box>}
     </>
@@ -146,6 +147,7 @@ export function Settings() {
   const { say } = useAdmin();
   const [s, , set] = useLoad("/settings");
   const [bad, setBad] = useState("");
+  const can = useCan();
   const [methods, setMethods] = useState(null); // as typed, so a comma can be entered
   if (!s) return null;
   const field = (f) => <Field key={f.k} f={f} value={s[f.k]} bad={bad === f.k} onChange={(v) => set((x) => ({ ...x, [f.k]: v }))} />;
@@ -155,7 +157,7 @@ export function Settings() {
   const company = { name: tr("Company name", "Nom de la société"), form: tr("Legal form", "Forme juridique"), address: tr("Address", "Adresse"), rc: "RC", ice: "ICE", licence: tr("Tourist licence", "Autorisation touristique"), director: tr("Publication director", "Directeur de la publication"), host: tr("Website host", "Hébergeur"), cndp: tr("CNDP number", "Numéro CNDP") };
   return (
     <>
-      <Head title={tr("Settings", "Réglages")}><a className="rounded border border-ink/30 bg-white px-3.5 py-2 text-sm font-semibold hover:border-ink" href="/api/admin/export/backup.db">{tr("Download a backup", "Télécharger une sauvegarde")}</a><Btn onClick={save}>{tr("Save", "Enregistrer")}</Btn></Head>
+      <Head title={tr("Settings", "Réglages")}>{can("owner") && <a className="rounded border border-ink/30 bg-white px-3.5 py-2 text-sm font-semibold hover:border-ink" href="/api/admin/export/backup.db">{tr("Download a backup", "Télécharger une sauvegarde")}</a>}<Btn onClick={save}>{tr("Save", "Enregistrer")}</Btn></Head>
       <div className="grid gap-5 xl:grid-cols-2">
         {group("Contact", [{ k: "email", label: tr("House e-mail (receives everything)", "E-mail de la maison (reçoit tout)") }, { k: "whatsapp", label: "WhatsApp", hint: tr("With country code: 2126…", "Avec l’indicatif : 2126…") }, { k: "phone", label: tr("Phone shown on the site", "Téléphone affiché") }, { k: "instagram", label: "Instagram", hint: "https://instagram.com/…" }])}
         {group(tr("Hours", "Horaires"), [{ k: "checkIn", label: tr("Check-in", "Arrivée") }, { k: "checkOut", label: tr("Check-out", "Départ") }, { k: "restaurantHours", label: "Restaurant" }, { k: "buffetHours", label: tr("Rooftop buffet", "Buffet rooftop") }])}
