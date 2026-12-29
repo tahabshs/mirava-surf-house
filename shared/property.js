@@ -40,7 +40,8 @@ export const wordsOf = (p, lang) => ({
 /** Puts those words in. Others, such as {n}, are left for later. French writes "d’Imsouane" but "de Tamraght". */
 export const putWords = (text, words) =>
   text.replace(/(\b[dD])e \{(\w+)\}/g, (m, d, k) => (/^[aeiouyàâéèêëîïôùûü]/i.test(words[k] ?? "") ? `${d}’${words[k]}` : m))
-    .replace(/\{(\w+)\}/g, (m, k) => words[k] ?? m);
+    .replace(/\{(\w+)\}/g, (m, k) => words[k] ?? m)
+    .replace(/ ([?!:;»])/g, "\u00a0$1"); // French puts a space here, and the sign must not start a line
 
 const LOCALES = { en: "en-GB", fr: "fr-FR", ar: "ar-MA" }; // Moroccan Arabic uses Western digits
 const amounts = {};

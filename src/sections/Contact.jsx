@@ -31,7 +31,7 @@ export function Contact() {
       <div className="content gutter pb-28 pt-24 md:pb-40 md:pt-36">
         <Lines lines={c.h} className="h-lg" />
         <div className="mt-16 grid gap-14 lg:mt-28 lg:grid-cols-[1fr_1.35fr] lg:gap-20">
-          <div>
+          <div className="pe-20 md:pe-0">{/* on phones the board stands beside these lines */}
             <p data-rise className="max-w-md text-xl leading-relaxed">{c.p}</p>
             <div data-rise className="mt-10 space-y-6">
               <Channel icon={MessageCircle} label={c.wa[0]} text={c.wa[1]} href={hasWhatsApp ? waLink(c.waMsg) : ""} />

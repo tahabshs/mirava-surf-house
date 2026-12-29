@@ -138,7 +138,7 @@ export default function Dive({ ready, surf, videoRef }) {
   if (!immersive)
     return (
       <section id="home" className="bg-petrol">
-        <div className="relative h-[100svh] min-h-[600px]">
+        <div className="relative h-[100svh] min-h-[380px]">
           <div className="absolute inset-0">{video}</div>
           <div className="relative h-full"><HeroCopy surf={surf} /></div>
         </div>

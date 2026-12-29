@@ -18,17 +18,22 @@ export let stageSettled;
 export const stagePrepared = new Promise((ok) => { stageSettled = ok; });
 
 const NO_3D = "house-no-3d";
+/** A phone held sideways: too low for scenes that fill the screen. A phone held upright never gets this wide, even with its keyboard open. */
+export const LOW_SCREEN = "(min-width: 560px) and (max-height: 480px)";
 /** Known at once: the visitor's wish, and what this device could not do earlier in the visit. */
 export function wantsImmersive() {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+  if (window.matchMedia(`(prefers-reduced-motion: reduce), ${LOW_SCREEN}`).matches) return false;
   try { return !sessionStorage.getItem(NO_3D); } catch { return true; }
+}
+/** Remembered for this visit, so that nothing tries again. */
+export function forget3d() {
+  try { sessionStorage.setItem(NO_3D, "1"); } catch { /* private mode: it will be found out again */ }
 }
 /** Asks the graphics card, which can take a while: only once the page shows something. */
 export function canDraw3d() {
   try {
     const gl = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
     gl?.getExtension("WEBGL_lose_context")?.loseContext();
-    if (!gl) sessionStorage.setItem(NO_3D, "1");
     return Boolean(gl);
   } catch {
     return false;

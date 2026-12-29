@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useT } from "./i18n/index.jsx";
-import { goTo, ImmersiveContext, useReveals, useSmoothScroll, wantsImmersive } from "./lib/motion.js";
+import { forget3d, goTo, ImmersiveContext, LOW_SCREEN, useReveals, useSmoothScroll, wantsImmersive } from "./lib/motion.js";
 import { useSurfReport } from "./lib/marine.js";
 import Intro from "./components/Intro.jsx";
 import Nav from "./components/Nav.jsx";
@@ -27,7 +27,15 @@ export default function App() {
   useSmoothScroll(immersive);
   useReveals(ready, `${lang}-${immersive}`);
   const onReady = useCallback(() => setReady(true), []);
-  const onFail = useCallback(() => setImmersive(false), []);
+  const onFail = useCallback(() => { forget3d(); setImmersive(false); }, []);
+
+  // The phone is turned: the calm page suits a low screen, the scenes a high one.
+  useEffect(() => {
+    const low = window.matchMedia(LOW_SCREEN);
+    const turn = () => setImmersive(wantsImmersive());
+    low.addEventListener("change", turn);
+    return () => low.removeEventListener("change", turn);
+  }, []);
 
   // Section heights depend on language and fonts; keep every scroll scene in step.
   useEffect(() => {

@@ -88,7 +88,7 @@ export async function createStage({ canvas, video, onReady, onLost, onWarm }) {
   }
   function measure() {
     resize();
-    stops = resolveJourney();
+    stops = resolveJourney({ w, h });
     const el = document.getElementById("home");
     if (el) {
       const r = el.getBoundingClientRect();

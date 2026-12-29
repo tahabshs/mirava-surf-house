@@ -87,7 +87,8 @@ export default function Boards() {
         <div className="gutter pointer-events-none relative grid h-full grid-rows-[auto_1fr_auto] pb-7 pt-24 md:pb-10 md:pt-28">
           <h2 className="display h-md max-w-[13em]">{b.h}</h2>
 
-          <div className="grid items-end md:grid-cols-[1fr_30vw_1fr] md:items-center">
+          <div className="grid grid-rows-[1fr_auto] items-end md:grid-cols-[1fr_30vw_1fr] md:grid-rows-none md:items-center">
+            <div data-board-room className="my-2 self-stretch md:hidden" />
             <div className="hidden md:grid">
               {b.list.map(([name, size], i) => (
                 <div key={name} className={layer(i)} aria-hidden={i !== active}>

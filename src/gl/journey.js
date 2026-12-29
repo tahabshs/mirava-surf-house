@@ -6,7 +6,7 @@ import { clamp, lerp, smooth } from "../lib/math.js";
  *   p - progress through a tall section with a sticky scene (0..1)
  *   v - scroll position where the section's top sits v viewport-heights from the top
  * Pose: x/y in viewport fractions from centre, len in viewport heights, rotations in radians.
- * `tall` overrides values on portrait screens.
+ * `tall` overrides values on portrait screens, and `fit` names a section with a place kept free for the board: see fitted().
  */
 const T = Math.PI * 2;
 const STOPS = [
@@ -17,8 +17,8 @@ const STOPS = [
   { on: "report", v: 0.05, x: 0.35, y: 0.1, len: 0.66, rx: 0.15, ry: T - 0.5, rz: -0.32, tall: { x: 0.33, y: 0.29, len: 0.3 } },
   { on: "surf", v: 0.55, x: 0.8, y: 0.35, len: 0.6, rx: 0.2, ry: T - 0.8, rz: -0.9 },
   { on: "boards", v: 0.95, x: 0, y: -1.1, len: 0.78, rx: 0, ry: T * 2 - 1.4, rz: 0, tall: { y: -0.9, len: 0.45 } },
-  { on: "boards", v: 0, x: 0, y: -0.02, len: 0.78, rx: 0, ry: T * 2, rz: 0, tall: { y: 0.07, len: 0.45 } },
-  { on: "boards", p: 1, x: 0, y: -0.02, len: 0.78, rx: 0, ry: T * 2, rz: 0, tall: { y: 0.07, len: 0.45 } },
+  { on: "boards", v: 0, x: 0, y: -0.02, len: 0.78, rx: 0, ry: T * 2, rz: 0, tall: { y: 0.07, len: 0.45, fit: true } },
+  { on: "boards", p: 1, x: 0, y: -0.02, len: 0.78, rx: 0, ry: T * 2, rz: 0, tall: { y: 0.07, len: 0.45, fit: true } },
   { on: "stay", v: 0.35, x: 0, y: -0.12, len: 0.8, rx: 0.05, ry: T * 2 + 0.3, rz: 0.1, tall: { x: 0.36, y: 0.3, len: 0.5 } },
   { on: "stay", v: -0.35, x: 0, y: 0.02, len: 0.84, rx: 0.05, ry: T * 2 - 0.35, rz: -0.06, tall: { x: 0.8, y: 0.4, len: 0.5 } },
   { on: "experiences", v: 0.6, x: 0, y: 1.2, len: 0.8, rx: 0.4, ry: T * 2.5, rz: 0.2 },
@@ -26,12 +26,30 @@ const STOPS = [
   { on: "life", v: 0.5, x: 1.6, y: 1.3, len: 0.8, rx: 0.4, ry: T * 2.5, rz: 0.2 },
   { on: "location", v: 0.2, x: 1.6, y: -1.2, len: 0.9, rx: 0.2, ry: T * 2 - 1.2, rz: -0.9 },
   { on: "contact", v: 0.95, x: 0.42, y: -1.1, len: 0.9, rx: 0.2, ry: T * 2 - 1.2, rz: -0.9, tall: { x: 0.3, len: 0.5 } },
-  { on: "contact", v: 0.05, x: 0.4, y: 0.1, len: 1.05, rx: 0.2, ry: T * 3 - 0.35, rz: -0.32, tall: { x: 0.37, y: -0.04, len: 0.46 } },
+  { on: "contact", v: 0.05, x: 0.4, y: 0.1, len: 1.05, rx: 0.2, ry: T * 3 - 0.35, rz: -0.32, tall: { x: 0.45, y: -0.04, len: 0.42 } },
   { on: "contact", v: -0.9, x: 0.34, y: 0.9, len: 1.05, rx: 0.4, ry: T * 3 + 0.2, rz: -0.6 },
 ];
 const KEYS = ["x", "y", "len", "rx", "ry", "rz"];
 
-export function resolveJourney() {
+const WIDTH = 0.24; // of its length, with a little air
+/**
+ * Phones differ a lot in height, and the text takes what it needs. The board gets the rest: as long as it may be,
+ * leaning only as far as it must to stay clear of the words. `view` is the size of the canvas.
+ */
+function fitted(section, pose, view) {
+  const room = section.querySelector("[data-board-room]")?.getBoundingClientRect();
+  if (!room?.height) return pose;
+  const top = room.top - section.querySelector(".scene").getBoundingClientRect().top;
+  let best = { len: 0, rz: 0 };
+  for (let rz = 0; rz < 1.35 && best.len < pose.len; rz += 0.05) {
+    const [up, side] = [Math.cos(rz), Math.sin(rz)];
+    const len = Math.min(pose.len, (room.height * 0.94) / (up + WIDTH * side) / view.h, room.width / (side + WIDTH * up) / view.h);
+    if (len > best.len) best = { len, rz };
+  }
+  return { ...pose, len: best.len, rz: -best.rz, y: 0.5 - (top + room.height / 2) / view.h };
+}
+
+export function resolveJourney(view) {
   const vh = window.innerHeight;
   const tall = window.innerWidth < window.innerHeight;
   const rtl = document.documentElement.dir === "rtl" ? -1 : 1;
@@ -41,7 +59,8 @@ export function resolveJourney() {
     if (!el) continue;
     const r = el.getBoundingClientRect();
     const top = r.top + window.scrollY;
-    const pose = { ...s, ...(tall ? s.tall : null) };
+    let pose = { ...s, ...(tall ? s.tall : null) };
+    if (pose.fit) pose = fitted(el, pose, view);
     stops.push({
       at: s.p !== undefined ? top + s.p * (r.height - vh) : top - s.v * vh,
       ...Object.fromEntries(KEYS.map((k) => [k, pose[k]])),

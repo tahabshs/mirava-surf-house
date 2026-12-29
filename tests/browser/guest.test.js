@@ -194,3 +194,32 @@ test("a season with nothing free: the calendar shows the way to the next free da
   await page.locator('[data-day]:not([aria-disabled="true"])').first().waitFor();
   for (const { id } of full) house.db.prepare("DELETE FROM blocks WHERE id=?").run(id);
 });
+
+test("the home page on low phones: the board has its own place, and a phone held sideways gets the calm page", { timeout: 120000 }, async (t) => {
+  const page = await visitor(browser, "phone");
+  const scenes = page.locator("#boards .scene");
+  /** The place kept for the 3D board, between the title and the words below it. */
+  const place = () => page.evaluate(() => {
+    const box = (q) => { const r = document.querySelector("#boards " + q).getBoundingClientRect(); return [r.top, r.bottom]; };
+    const [title, room, words] = [box("h2"), box("[data-board-room]"), box("[data-board-room] ~ div:last-child")];
+    return { height: room[1] - room[0], clear: room[0] >= title[1] && room[1] <= words[0] };
+  });
+  await page.goto(house.url + "/en");
+  await page.waitForFunction(() => document.documentElement.classList.contains("gl-ready") || sessionStorage.getItem("house-no-3d"), null, { timeout: 30000 });
+  if (!(await scenes.count())) return t.skip("no 3D on this computer");
+  for (const lang of ["en", "fr", "ar"]) for (const [width, height] of [[360, 640], [390, 664], [430, 932]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`${house.url}/${lang}`);
+    await scenes.waitFor();
+    const { height: free, clear } = await place();
+    assert.ok(clear && free >= 110, `${lang} ${width}×${height}: ${Math.round(free)}`);
+  }
+  await page.setViewportSize({ width: 844, height: 390 });
+  await scenes.waitFor({ state: "detached" });
+  assert.equal(await tooWide(page), 0);
+  assert.ok(await page.locator("#home h1").isVisible());
+  await page.setViewportSize({ width: 390, height: 664 });
+  await scenes.waitFor();
+  await page.waitForFunction(() => document.documentElement.classList.contains("gl-ready"));
+  assert.deepEqual(page.wrong, []);
+});
