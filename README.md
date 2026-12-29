@@ -7,7 +7,8 @@ Needs Node 22.13 or newer.
     npm install
     npm run dev                      # site, booking and back office, for development
     npm run build && npm start       # production, http://localhost:8787
-    npm test                         # booking rules, payment records, database updates, calendars, access
+    npm test                         # rules, prices, payments, database updates, calendars, access, backups
+    npm run test:browser             # complete journeys in a real browser: guest, team, a second house
 
 The back office is at `/admin`. Create the first account on the computer that runs the site:
 
@@ -16,10 +17,17 @@ The back office is at `/admin`. Create the first account on the computer that ru
 It prints a temporary password, to be replaced at the first sign-in. The same command gives an owner who forgot their password a new one.
 Other people are added in the back office, under Team.
 
-The guide for the team is [docs/guide-equipe.md](docs/guide-equipe.md) (French).
+## Guides
+| For | Guide |
+|---|---|
+| Installing and updating the server | [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md), [ENVIRONMENT_VARIABLES.md](ENVIRONMENT_VARIABLES.md) |
+| Saving and bringing back the data | [BACKUP_AND_RESTORE.md](BACKUP_AND_RESTORE.md) |
+| Setting up another house | [CLIENT_SETUP_GUIDE.md](CLIENT_SETUP_GUIDE.md) |
+| The owner and the team | [ADMIN_USER_GUIDE.md](ADMIN_USER_GUIDE.md), in French [docs/guide-equipe.md](docs/guide-equipe.md) |
+| Protection of the data, open legal points | [SECURITY_AND_COMPLIANCE.md](SECURITY_AND_COMPLIANCE.md) |
 
 ## Settings that live in `.env`
-Copy `.env.example` to `.env`; each line is explained there. Never commit `.env`.
+Copy `.env.example` to `.env`. Every variable is explained in [ENVIRONMENT_VARIABLES.md](ENVIRONMENT_VARIABLES.md). Never commit `.env`.
 
 | What | Without it |
 |---|---|
@@ -65,10 +73,15 @@ Test bookings never take places from real ones.
 
 ## Hosting
 One Node process serves everything, so a static host is not enough (the site would show, but booking would be closed).
-Choose a host that runs Node with a **persistent disk**, and HTTPS in front. Behind a proxy set `TRUST_PROXY=1`.
-Run a single instance. All data is in `DATA_DIR` (default `data/`): database, uploaded photos, daily backups.
-Daily backups stay on the same disk and cover the database only, so also copy `data/` elsewhere regularly.
-Keep `data.key` in a different place from those copies: together they reveal the identity details.
+Choose a host that runs Node with a **persistent disk**, and HTTPS in front. All data is in `DATA_DIR` (default `data/`).
+
+- **One copy only.** A second one on the same data folder refuses to start (`server/lock.js`).
+- **Health:** `/api/health` reads the database and answers `{"ok":true}`.
+- **Stopping** (`SIGTERM`, Ctrl+C) lets the visits, the e-mail and the backup under way finish.
+- **Errors** are written without e-mail addresses or booking keys (`server/log.js`).
+- **Backups:** every day, database and photos in one file, opened again to check it, with a second copy in `BACKUP_COPY_DIR`. `npm run backup` makes one now, `npm run restore` lists them and brings one back.
+
+`deploy/` holds the Linux service and the Caddy settings.
 
 ## Bookings and payments
 Guests send a request. It holds the place for 48 hours (Settings) until the house confirms or declines. The site takes no money.
@@ -90,15 +103,17 @@ Payment lines are never changed or deleted: a mistake is cancelled by an opposit
 Payments made on Airbnb or Booking are unknown to the site: their nights count as occupied, without an amount.
 
 Each booking belongs to a guest record (`server/guests.js`): same e-mail, or same phone and first name when one of the two has no e-mail.
-Erasing a guest removes the person and keeps dates and amounts. It does not reach older backups (kept two weeks), nor the reasons the team typed
-in a booking's history. "Years a guest's contact details are kept" (Settings) does it automatically; it is off until the house chooses a number.
+Erasing a guest removes the person and keeps dates and amounts. Older backups keep them for two weeks, and a restore erases them again. The reasons the team typed
+in a booking's history stay. "Years a guest's contact details are kept" (Settings) does it automatically; it is off until the house chooses a number.
+
+Guests can send their identity details from home only once the owner opens that form in Settings: it needs an authorisation of the CNDP first.
 
 Beds and rooms are numbered (`server/places.js`). Giving a number at check-in is optional; availability never depends on it.
 
 ## Database updates
 Each version of the site brings its database up to date when it starts (`server/migrations.js`). Before changing anything it saves a
 checked copy in `DATA_DIR/backups/before-v….db`. A step that fails leaves the data as it was and the site does not start.
-To go back: stop the site, put the older version of the code back, and replace `DATA_DIR/mirava.db` with that copy.
+To go back: stop the site, put the older version of the code back, and run `npm run restore` with that copy.
 
 ## E-mails
 Messages wait in the database (`outbox`) and are sent within 30 seconds by `server/mail.js`.
@@ -130,5 +145,5 @@ When a calendar cannot be read, its last known dates stay closed. After an hour,
 ## Where things are
 - `src/sections/`, `src/gl/`: the home page and its 3D. `src/pages/`: the other pages. `src/booking/`: booking and the guest's own page. `src/admin/`: back office.
 - `src/i18n/`: original texts in three languages. Changes made in the back office are stored in the database and win over these.
-- `server/`: API, prices and availability (`bookings.js`), status changes and modified stays (`lifecycle.js`), history (`history.js`), numbered beds and cleaning (`places.js`), guest records (`guests.js`), figures (`reports.js`), accounts (`accounts.js`, `roles.js`), protections (`headers.js`, `limits.js`, `outside.js`, `vault.js`), payment records (`payments.js`), mail, calendars, back office. `shared/`: rules used by both sides.
+- `server/`: API, prices and availability (`bookings.js`), status changes and modified stays (`lifecycle.js`), history (`history.js`), numbered beds and cleaning (`places.js`), guest records (`guests.js`), figures (`reports.js`), accounts (`accounts.js`, `roles.js`), protections (`headers.js`, `limits.js`, `outside.js`, `vault.js`), payment records (`payments.js`), backups (`archive.js`, `backup.js`, `restore.js`), mail, calendars, back office. `tests/browser/`: journeys in a browser, each in a throwaway house. `shared/`: rules used by both sides.
 - Reduced motion, or no usable GPU: visitors get a static version with the same content.

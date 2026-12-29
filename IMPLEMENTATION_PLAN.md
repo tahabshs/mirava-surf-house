@@ -124,7 +124,7 @@ Your database holds one test booking, so nothing real is at risk today.
 - A second, invented property runs from settings alone, with no "Mirava" left on its pages or in its e-mails.
 - The booking journey passes in English, French and Arabic at phone and desktop width.
 
-## Phase 8: tests and preparation for hosting
+## Phase 8: tests and preparation for hosting (done)
 
 1. Browser tests of the complete journeys, kept in the project.
 2. Backup of database and photos, verification, restore, retention, copy to another place (D2).
