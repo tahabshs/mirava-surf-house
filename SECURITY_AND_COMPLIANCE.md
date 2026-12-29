@@ -24,6 +24,9 @@ document is legal advice, and nothing here states that the house complies with t
 | Personal data in logs | E-mail addresses and booking keys are removed from errors | tests |
 | Known flaws in packages | `npm audit`: none on 29 December 2026 | run again every month |
 
+`tests/browser/attack.test.js` also plays a hostile visitor against the built site: other people's files and bookings, false prices, malformed
+requests, text that tries to run as a script.
+
 No online payment exists, so the site never sees a card number.
 
 ### Known limits

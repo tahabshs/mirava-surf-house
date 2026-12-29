@@ -8,7 +8,7 @@ Needs Node 22.13 or newer.
     npm run dev                      # site, booking and back office, for development
     npm run build && npm start       # production, http://localhost:8787
     npm test                         # rules, prices, payments, database updates, calendars, access, backups
-    npm run test:browser             # complete journeys in a real browser: guest, team, a second house, accessibility
+    npm run test:browser             # complete journeys in a real browser: guest, team, a second house, accessibility, attacks
 
 The back office is at `/admin`. Create the first account on the computer that runs the site:
 
