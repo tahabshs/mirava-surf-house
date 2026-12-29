@@ -197,6 +197,7 @@ test("erasing a person keeps the accounts and nothing else", async () => {
   const erase = (as = owner) => web.post(`/api/admin/guests/${id}/erase`, {}, as);
   const answer = async () => { const r = await erase(); return [r.status, (await r.json()).error]; };
   assert.deepEqual(await answer(), [409, "guest_expected"]);
+  saveSetting("onlineCheckin", true);
   saveCheckin(b, [{ name: who.name, birth: "1990-01-01", nationality: "MA", documentNumber: "passport no. 1" }]);
   recordPayment(checkIn(b, me), { amount: 300, method: "cash" }, me);
   checkOut(b, me);

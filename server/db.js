@@ -8,7 +8,7 @@ import { migrate } from "./migrations.js";
 import { seed } from "./seed.js";
 import { seal } from "./vault.js";
 
-mkdirSync(path.join(env.dataDir, "uploads"), { recursive: true });
+mkdirSync(path.join(env.dataDir, "uploads"), { recursive: true, mode: 0o700 }); // only the site's own user may look inside
 export const db = new DatabaseSync(path.join(env.dataDir, "mirava.db"));
 db.exec("PRAGMA busy_timeout = 4000");
 db.exec("PRAGMA secure_delete = ON"); // what is deleted is really overwritten in the file
@@ -80,6 +80,7 @@ export const DEFAULT_SETTINGS = {
   euroRate: 10.8, // what one euro is worth, for the indicative amounts. 0: no amounts in euros
   policy: [{ days: 14, refund: 100 }, { days: 7, refund: 50 }, { days: 0, refund: 0 }],
   requestHours: 48, // how long a request holds the bed while the house answers
+  onlineCheckin: false, // guests may send identity details from home. The house opens it once the CNDP has authorised it
   idRetentionDays: 365,
   reminderDays: 3, // days before arrival when guests are reminded. 0: no reminder
   guestYears: 0, // years after which contact details are erased. 0: kept until someone erases them

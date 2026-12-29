@@ -2,6 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { all, get, insert, now, run, transaction } from "./db.js";
 import { fail, freeUnits, takenByNight } from "./bookings.js";
+import { logError } from "./log.js";
 import { readOutside } from "./outside.js";
 import { domain, words } from "./property.js";
 import { addDays, dateHere, eachNight, isDate, todayHere } from "../shared/stay.js";
@@ -106,6 +107,7 @@ function reviewEcho(room, block, today) {
 let running = null;
 /** Two readings at once would only repeat each other: the second one waits for the first. */
 export const syncFeeds = () => (running ||= readAll().finally(() => { running = null; }));
+export const feedsResting = () => running;
 async function readAll() {
   for (const feed of all("SELECT * FROM feeds WHERE url<>''")) {
     run("UPDATE feeds SET last_try=? WHERE id=?", now(), feed.id);
@@ -113,7 +115,7 @@ async function readAll() {
       applyFeed(feed, parseCalendar(await readOutside(feed.url)));
     } catch (error) {
       // keep the last good copy: old blocks are safer than an empty calendar
-      if (!error.code) console.error(error);
+      if (!error.code) logError("Calendar", error);
       run("UPDATE feeds SET last_error=? WHERE id=?", error.code || "server", feed.id);
     }
   }

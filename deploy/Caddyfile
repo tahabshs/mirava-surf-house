@@ -1,0 +1,10 @@
+# Caddy gets and renews the HTTPS certificate by itself. Copy to /etc/caddy/Caddyfile and put your own domain.
+# No access log is written: the address of a guest's booking page holds a private key.
+example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8787
+}
+
+www.example.com {
+	redir https://example.com{uri} permanent
+}

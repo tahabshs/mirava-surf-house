@@ -1,0 +1,39 @@
+# systemd service for Debian or Ubuntu. Copy to /etc/systemd/system/surfhouse.service (see DEPLOYMENT_GUIDE.md).
+[Unit]
+Description=Surf house website and booking
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=surfhouse
+WorkingDirectory=/opt/surfhouse/site
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server/index.js
+Restart=always
+RestartSec=5
+# The site finishes the visits, the e-mail and the backup under way before it stops.
+TimeoutStopSec=30
+
+# It may write in its data folder and nowhere else.
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+ReadWritePaths=/opt/surfhouse/data
+
+[Install]
+WantedBy=multi-user.target

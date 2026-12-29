@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import nodemailer from "nodemailer";
 import { all, get, now, run, settings } from "./db.js";
 import { env } from "./env.js";
+import { logError } from "./log.js";
 import { depositStillDue, fail } from "./bookings.js";
 import { domain, houseName, money, words } from "./property.js";
 import { putWords } from "../shared/property.js";
@@ -16,32 +17,35 @@ const date = (d, lang) => new Date(d + "T00:00:00Z").toLocaleDateString(locale[l
 const COPY = {
   en: {
     hi: "Hello", checkIn: "Check-in", arrival: "Arrival", departure: "Departure", guests: "Guests", ref: "Reference", total: "Total", paid: "Paid", balance: "To pay on arrival", deposit: "Deposit requested", ask: "To hold your stay, please send the deposit. We will contact you to arrange it.", back: "Refund due", open: "Open my booking", bye: "See you by the ocean,\nThe {house} team", test: "This is a test booking. No room is reserved.",
-    confirmed: ["Your stay at {house} is confirmed", "Your place by the ocean is ready. Fill in the check-in form before you arrive and you can go straight to the beach."],
+    form: "Fill in the check-in form on your booking page if you have not done so yet, and bring an identity document for each guest.", papers: "Bring an identity document for each guest: Moroccan law asks us to see it.",
+    confirmed: ["Your stay at {house} is confirmed", "Your place by the ocean is ready."],
     requested: ["We received your booking request", "We are holding your place while we check the details. We will answer by e-mail or WhatsApp very soon."],
     cancelled: ["Your booking is cancelled", "Your booking at {house} has been cancelled. If a refund is due, the house will contact you to send it back."],
     rejected: ["We cannot take your request", "We are sorry: we could not accept these dates. Nothing is due. Other dates or another room may be free, and we would be glad to help you find them."],
     changed: ["Your booking has changed", "Here are the new details of your stay. If something is not right, answer this e-mail."],
-    reminder: ["Your stay starts soon", "We are getting your place ready. Fill in the check-in form from your booking page if you have not done so yet, and answer this e-mail to tell us when you will arrive."],
+    reminder: ["Your stay starts soon", "We are getting your place ready. Answer this e-mail to tell us when you will arrive."],
     expired: ["Your booking request has ended", "We could not confirm your request in time, so the place is no longer held. You are welcome to choose new dates."],
   },
   fr: {
     hi: "Bonjour", checkIn: "Heure d’arrivée", arrival: "Arrivée", departure: "Départ", guests: "Voyageurs", ref: "Référence", total: "Total", paid: "Payé", balance: "À régler sur place", deposit: "Acompte demandé", ask: "Pour garantir votre séjour, merci d’envoyer l’acompte. Nous vous contacterons pour l’organiser.", back: "Remboursement dû", open: "Voir ma réservation", bye: "À bientôt face à l’océan,\nL’équipe {house}", test: "Ceci est une réservation de test. Aucune chambre n’est réservée.",
-    confirmed: ["Votre séjour à {house} est confirmé", "Votre place face à l’océan est prête. Remplissez la fiche d’arrivée avant de venir et filez directement à la plage."],
+    form: "Si ce n’est pas encore fait, remplissez la fiche d’arrivée sur la page de votre réservation, et apportez une pièce d’identité par voyageur.", papers: "Apportez une pièce d’identité par voyageur : la loi marocaine nous demande de la vérifier.",
+    confirmed: ["Votre séjour à {house} est confirmé", "Votre place face à l’océan est prête."],
     requested: ["Nous avons reçu votre demande", "Nous gardons votre place le temps de vérifier les détails. Réponse très bientôt par e-mail ou WhatsApp."],
     cancelled: ["Votre réservation est annulée", "Votre réservation à {house} a été annulée. Si un remboursement est dû, la maison vous contacte pour vous le rendre."],
     rejected: ["Nous ne pouvons pas accepter votre demande", "Nous sommes désolés : nous n’avons pas pu accepter ces dates. Rien n’est dû. D’autres dates ou une autre chambre sont peut-être libres, et nous vous aiderons volontiers à les trouver."],
     changed: ["Votre réservation a changé", "Voici les nouveaux détails de votre séjour. Si quelque chose ne va pas, répondez à cet e-mail."],
-    reminder: ["Votre séjour commence bientôt", "Nous préparons votre place. Si ce n’est pas encore fait, remplissez la fiche d’arrivée depuis votre réservation, et répondez à cet e-mail pour nous donner votre heure d’arrivée."],
+    reminder: ["Votre séjour commence bientôt", "Nous préparons votre place. Répondez à cet e-mail pour nous donner votre heure d’arrivée."],
     expired: ["Votre demande a expiré", "Nous n’avons pas pu confirmer votre demande à temps, la place n’est donc plus gardée. Vous pouvez choisir de nouvelles dates."],
   },
   ar: {
     hi: "مرحبًا", checkIn: "وقت الدخول", arrival: "الوصول", departure: "المغادرة", guests: "الضيوف", ref: "المرجع", total: "المجموع", paid: "المدفوع", balance: "يُؤدى عند الوصول", deposit: "التسبيق المطلوب", ask: "لضمان إقامتك، نرجو إرسال التسبيق. سنتصل بك لترتيب ذلك.", back: "المبلغ المستحق لك", open: "عرض حجزي", bye: "إلى اللقاء قرب المحيط،\nفريق {house}", test: "هذا حجز تجريبي. لم تُحجز أي غرفة.",
-    confirmed: ["تم تأكيد إقامتك في {house}", "مكانك أمام المحيط جاهز. املأ استمارة الوصول قبل قدومك لتذهب مباشرة إلى الشاطئ."],
+    form: "إن لم تفعل بعد، املأ استمارة الوصول في صفحة حجزك، وأحضر وثيقة هوية لكل مسافر.", papers: "أحضر وثيقة هوية لكل مسافر، فالقانون المغربي يلزمنا بالتحقق منها.",
+    confirmed: ["تم تأكيد إقامتك في {house}", "مكانك أمام المحيط جاهز."],
     requested: ["توصلنا بطلب حجزك", "نحتفظ بمكانك ريثما نتحقق من التفاصيل. سنجيبك قريبًا عبر البريد أو واتساب."],
     cancelled: ["تم إلغاء حجزك", "أُلغي حجزك في {house}. إذا كان هناك مبلغ مستحق لك فسيتصل بك البيت لإعادته."],
     rejected: ["لا يمكننا قبول طلبك", "نعتذر، لم نتمكن من قبول هذه التواريخ. لا يترتب عليك أي مبلغ. قد تتوفر تواريخ أخرى أو غرفة أخرى ويسعدنا أن نساعدك في إيجادها."],
     changed: ["تغيّر حجزك", "إليك التفاصيل الجديدة لإقامتك. إذا كان هناك خطأ فأجب على هذه الرسالة."],
-    reminder: ["إقامتك تبدأ قريبًا", "نحن نجهّز مكانك. إن لم تفعل بعد، املأ استمارة الوصول من صفحة حجزك، وأجب على هذه الرسالة لتخبرنا بساعة وصولك."],
+    reminder: ["إقامتك تبدأ قريبًا", "نحن نجهّز مكانك. أجب على هذه الرسالة لتخبرنا بساعة وصولك."],
     expired: ["انتهت صلاحية طلبك", "لم نتمكن من تأكيد طلبك في الوقت المناسب، ولم يعد المكان محجوزًا. يمكنك اختيار تواريخ جديدة."],
   },
 };
@@ -100,10 +104,11 @@ export function mailBooking(kind, b) {
     return;
   }
   const [title, intro] = t[kind].map((text) => putWords(text, words(lang)));
+  const arriving = ["confirmed", "reminder"].includes(kind) ? " " + (settings().onlineCheckin ? t.form : t.papers) : "";
   queueMail({
     booking: b.id, kind, once: kind === "reminder" ? `reminder ${b.id} ${b.arrival}` : null,
     to: b.email, replyTo: settings().email || null, subject: `${b.test ? "[TEST] " : ""}${title} · ${b.ref}`,
-    html: layout({ lang, title, intro: `${t.hi} ${b.name}. ${intro}`, rows, extra: depositStillDue(b) ? settings().paymentInfo[lang] || t.ask : "", button: [t.open, `${publicBase}/${lang}/booking?ref=${b.ref}&key=${b.token}`], foot: putWords(t.bye, words(lang)), note: b.test ? t.test : "" }),
+    html: layout({ lang, title, intro: `${t.hi} ${b.name}. ${intro}${arriving}`, rows, extra: depositStillDue(b) ? settings().paymentInfo[lang] || t.ask : "", button: [t.open, `${publicBase}/${lang}/booking?ref=${b.ref}&key=${b.token}`], foot: putWords(t.bye, words(lang)), note: b.test ? t.test : "" }),
   });
 }
 
@@ -169,7 +174,8 @@ async function sendWaiting() {
 
 /** Sends what is due. One round at a time: whoever asks during a round waits for that same round. */
 let round = null;
-export const flushMail = () => (round ||= sendWaiting().catch((e) => console.error("Mail queue:", e.message)).finally(() => { round = null; }));
+export const flushMail = () => (round ||= sendWaiting().catch((error) => logError("Mail queue", error)).finally(() => { round = null; }));
+export const mailResting = () => round;
 
 /* ---------- what the team sees ---------- */
 

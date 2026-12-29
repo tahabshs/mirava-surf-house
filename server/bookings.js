@@ -227,12 +227,13 @@ export function guestView(b) {
     total: b.total, paid: b.paid, balance: b.balance, refundDue: b.refund_due, holdUntil: b.hold_until, depositDue, depositInfo: depositDue ? settings().paymentInfo[b.lang] || "" : "",
     refund: refundFor(b), canCancel: ["REQUESTED", "CONFIRMED"].includes(b.status) && live && b.arrival > todayHere(),
     emailed: Boolean(b.email) && mailReady(),
-    checkedIn: Boolean(get("SELECT id FROM checkins WHERE booking_id=?", b.id)),
+    onlineCheckin: settings().onlineCheckin, checkedIn: Boolean(get("SELECT id FROM checkins WHERE booking_id=?", b.id)),
   };
 }
 
 const CHECKIN_FIELDS = ["name", "birth", "nationality", "documentType", "documentNumber", "residence", "from", "to", "entry"];
 export function saveCheckin(b, guests) {
+  if (!settings().onlineCheckin) fail("closed", 409);
   if (!["CONFIRMED", "CHECKED_IN"].includes(b.status)) fail("not_active", 409);
   if (!Array.isArray(guests) || !guests.length || guests.length > b.guests) fail("checkin");
   const data = guests.map((g) => Object.fromEntries(CHECKIN_FIELDS.map((k) => [k, text(g?.[k], 120)])));

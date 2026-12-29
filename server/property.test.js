@@ -30,7 +30,7 @@ after(() => web.close());
 
 test("no source file names the house, except its starting settings", () => {
   // The encryption label and the names of database files stay: changing them would lose data.
-  const allowed = ["`mirava ${use}`", "mirava.db", "`mirava-${", "/^mirava-"];
+  const allowed = ["`mirava ${use}`", "mirava.db", "|mirava-\\d)"];
   const files = (dir) => readdirSync(dir).flatMap((f) => { const p = path.join(dir, f); return statSync(p).isDirectory() ? files(p) : /\.(js|jsx|css|html)$/.test(f) && !/\.test\.js$|test-setup/.test(f) ? [p] : []; });
   const left = ["src", "server", "shared"].flatMap(files).concat("index.html").filter((f) => !f.endsWith(path.join("shared", "property.js")))
     .flatMap((f) => readFileSync(f, "utf8").split("\n").map((line, i) => [f, i + 1, allowed.reduce((s, a) => s.replaceAll(a, ""), line)]).filter(([, , line]) => FIRST.test(line)));

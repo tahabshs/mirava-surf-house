@@ -1,13 +1,16 @@
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import express from "express";
-import { insert, now, run, settings } from "./db.js";
+import { get, insert, now, run, settings } from "./db.js";
 import { env } from "./env.js";
 import { ApiError, availability, byKey, createBooking, fail, guestView, purgeCheckins, quote, saveCheckin, validEmail } from "./bookings.js";
 import { cancelBooking, expireHolds } from "./lifecycle.js";
-import { exportFeed, stayCalendar, syncFeeds } from "./ical.js";
-import { flushMail, mailMessage, mailReady, purgeMail, sendReminders } from "./mail.js";
-import { adminRouter, backup, purgePhotos } from "./admin.js";
+import { exportFeed, feedsResting, stayCalendar, syncFeeds } from "./ical.js";
+import { flushMail, mailMessage, mailReady, mailResting, purgeMail, sendReminders } from "./mail.js";
+import { adminRouter, purgePhotos } from "./admin.js";
+import { backupIfDue, backupResting } from "./backup.js";
+import { holdFolder } from "./lock.js";
+import { logError } from "./log.js";
 import { hasPeople, purgeSessions } from "./accounts.js";
 import { inlineScripts, sameOrigin, securityHeaders } from "./headers.js";
 import { purgeGuests } from "./guests.js";
@@ -53,6 +56,8 @@ export function createApp({ dist } = {}) {
     next();
   });
 
+  /** For the host and for monitoring: answers 200 only when the database does. */
+  api.get("/health", (_req, res) => { get("SELECT COUNT(*) n FROM settings"); res.set("Cache-Control", "no-store").json({ ok: true }); });
   api.get("/site", limit(120, 5), (_req, res) => res.set("Cache-Control", "no-store").json(publicSite()));
   api.get("/waves", limit(60, 5), async (_req, res) => {
     const w = await getWaves().catch((error) => { throw error instanceof ApiError ? error : new ApiError("waves", 503); });
@@ -123,24 +128,30 @@ export function createApp({ dist } = {}) {
     if (res.headersSent) return next(error);
     if (error instanceof ApiError) return res.status(error.status).json({ error: error.code, ...error.extra });
     if (error.status >= 400 && error.status < 500) return res.status(error.status).json({ error: "invalid" });
-    console.error(error);
+    logError(`${req.method} ${req.baseUrl}${req.path}`, error);
     res.status(500).json({ error: "server" });
   });
   return app;
 }
 
-/** Jobs that keep the house in order. Returns a function that stops them. */
+/** Jobs that keep the house in order. Returns a function that stops them, and waits for what is under way. */
 export function startJobs() {
-  mkdirSync(path.join(env.dataDir, "backups"), { recursive: true });
+  const letGo = holdFolder(env.dataDir);
+  if (!letGo) throw Object.assign(new Error("The data folder is in use"), { code: "in_use" });
   if (!hasPeople()) console.log('\n  Nobody can open the back office yet. Create the first account:\n  npm run owner <sign-in name> "<full name>"\n');
-  const safely = (work) => async () => { try { await work(); } catch (error) { console.error(error); } };
-  const daily = safely(() => { purgeCheckins(); purgeSessions(); purgeActivity(); purgeGuests(); purgeMail(); purgePhotos(); if (!existsSync(path.join(env.dataDir, "backups", `mirava-${todayHere()}.db`))) backup(); });
-  const timers = [
-    setInterval(safely(() => { expireHolds(); sendReminders(); return flushMail(); }), 3e4),
-    setInterval(safely(() => syncFeeds()), 15 * 6e4),
-    setInterval(daily, 36e5),
-  ];
-  daily();
-  safely(() => syncFeeds())();
-  return () => timers.forEach(clearInterval);
+  /** A job that fails says so and does not stop the others. */
+  const safely = (name, work) => async () => { try { await work(); } catch (error) { logError(name, error); } };
+  const minute = safely("Every 30 seconds", () => { expireHolds(); sendReminders(); return flushMail(); });
+  const hour = async () => {
+    for (const [name, work] of Object.entries({ purgeCheckins, purgeSessions, purgeActivity, purgeGuests, purgeMail, purgePhotos, backupIfDue })) await safely(name, work)();
+  };
+  const calendars = safely("Calendars", syncFeeds);
+  const timers = [setInterval(minute, 3e4), setInterval(calendars, 15 * 6e4), setInterval(hour, 36e5)];
+  hour();
+  calendars();
+  return async () => {
+    timers.forEach(clearInterval);
+    await Promise.allSettled([mailResting(), feedsResting(), backupResting()]);
+    letGo();
+  };
 }

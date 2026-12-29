@@ -8,7 +8,10 @@
     "build": "vite build",
     "start": "node --disable-warning=ExperimentalWarning server/index.js",
     "owner": "node --disable-warning=ExperimentalWarning server/owner.js",
-    "test": "node --disable-warning=ExperimentalWarning --test --test-force-exit --test-timeout=30000 \"server/*.test.js\""
+    "backup": "node --disable-warning=ExperimentalWarning server/backup-now.js",
+    "restore": "node --disable-warning=ExperimentalWarning server/restore.js",
+    "test": "node --disable-warning=ExperimentalWarning --test --test-force-exit --test-timeout=30000 \"server/*.test.js\"",
+    "test:browser": "vite build && node --disable-warning=ExperimentalWarning --test --test-concurrency=2 --test-timeout=60000 \"tests/browser/*.test.js\""
   },
   "dependencies": {
     "@fontsource-variable/alexandria": "^6.0.1",
@@ -25,6 +28,7 @@
   "devDependencies": {
     "@vitejs/plugin-react": "^4.7.0",
     "autoprefixer": "^10.4.20",
+    "playwright-core": "^1.66.1",
     "postcss": "^8.4.47",
     "tailwindcss": "^3.4.14",
     "vite": "^6.4.6"

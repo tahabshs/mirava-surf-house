@@ -65,6 +65,7 @@ function CheckinForm({ booking: b }) {
   return (
     <>
       <h3 className="mb-2 mt-8 border-t border-ink/20 pt-5 text-lg font-bold">{tr("Check-in form (for the overnight stay declaration)", "Fiche d’arrivée (pour la télédéclaration des nuitées)")}</h3>
+      <p className="mb-3 max-w-2xl">{tr("On the day guests arrive, declare each of them on the official portal and have them sign their guest form. Keep the signed forms for one year. This site does neither for you.", "Le jour de l’arrivée, déclarez chaque client sur le portail officiel et faites-lui signer son bulletin d’hébergement. Gardez les bulletins signés un an. Ce site ne fait ni l’un ni l’autre à votre place.")}</p>
       {!b.checkin && <p className="text-ink/75">{tr("Not filled in yet.", "Pas encore remplie.")}</p>}
       {b.checkin && !b.checkin.open && <p className="text-ink/75">{tr("Filled in. You can open it from the day of arrival until the guest leaves.", "Remplie. Vous pourrez l’ouvrir du jour d’arrivée jusqu’au départ du client.")}</p>}
       {b.checkin?.open && !guests && <><p className="mb-3 text-ink/75">{tr("Identity details. Opening them is recorded.", "Pièces d’identité. Chaque ouverture est enregistrée.")}</p><Btn tone="plain" onClick={() => call(`/bookings/${b.id}/identity`).then((x) => setGuests(x.guests), say)}>{tr("Show the details", "Afficher les informations")}</Btn></>}

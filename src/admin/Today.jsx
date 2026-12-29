@@ -11,6 +11,7 @@ const CHECKS = {
   smtp: ["Connect a mail account (SMTP in the .env file)", "Relier un compte e-mail (SMTP dans le fichier .env)"],
   siteUrl: ["Set the public address (SITE_URL in the .env file)", "Indiquer l’adresse publique (SITE_URL dans le fichier .env)"],
   whatsapp: ["WhatsApp number (Settings)", "Numéro WhatsApp (Réglages)"],
+  secondPlace: ["A second place for the backups, on another disk", "Un deuxième endroit pour les sauvegardes, sur un autre disque"],
   photos: ["Real photos of the house (Photos)", "Vraies photos de la maison (Photos)"], waves: ["Paid key for the wave forecast", "Clé payante pour la prévision des vagues"],
 };
 
@@ -77,6 +78,27 @@ function Problems({ o }) {
   );
 }
 
+const BACKUP_PROBLEM = {
+  late: ["No backup for more than a day. Check that the site keeps running.", "Aucune sauvegarde depuis plus d’un jour. Vérifiez que le site tourne sans arrêt."],
+  failed: ["The last backup failed. The site tries again every hour.", "La dernière sauvegarde a échoué. Le site réessaie toutes les heures."],
+  full: ["The disk is full: no backup can be made.", "Le disque est plein : aucune sauvegarde n’est possible."],
+  missing: ["The disk or folder of the second copy is not there.", "Le disque ou le dossier de la deuxième copie est introuvable."],
+  copy: ["The second copy failed. The site tries again every hour.", "La deuxième copie a échoué. Le site réessaie toutes les heures."],
+  low: ["Less than 500 MB left on the server’s disk.", "Moins de 500 Mo libres sur le disque du serveur."],
+};
+/** For the owner: a backup that silently stopped is the one that is missing on the day it is needed. */
+function BackupTrouble({ backup: b }) {
+  const tr = useTr();
+  const wrong = b ? [b.problem, b.copyProblem === "failed" ? "copy" : b.copyProblem, b.diskLow && "low"].filter(Boolean) : [];
+  if (!wrong.length) return null;
+  return (
+    <Box className="mb-5 border-2 border-clay" title={tr("Backups", "Sauvegardes")}>
+      <ul className="space-y-1.5">{wrong.map((k) => <li key={k}>{tr(...BACKUP_PROBLEM[k])}</li>)}</ul>
+      <p className="mt-2 text-sm text-ink/75">{tr("Show this message to the person who looks after the server.", "Montrez ce message à la personne qui s’occupe du serveur.")}</p>
+    </Box>
+  );
+}
+
 /** The site starts in test mode. This is the way out of it. */
 function TestMode({ o, setMode }) {
   const tr = useTr();
@@ -119,6 +141,7 @@ export default function Today() {
     <>
       <Head title={<>{tr("Today", "Aujourd’hui")} <span className="font-normal text-ink/75">{shortDate(o.today, lang)}</span></>}><Btn tone="plain" onClick={() => open("planning")}>{tr("Calendar", "Calendrier")}</Btn><Btn onClick={() => open("bookings", "new")}>{tr("New booking", "Nouvelle réservation")}</Btn></Head>
       <MailTrouble mail={o.mail} reload={reload} />
+      <BackupTrouble backup={o.backup} />
       <Problems o={o} />
       <TestMode o={o} setMode={setMode} />
       <ul className="mb-5 grid grid-cols-2 gap-px overflow-hidden rounded bg-foam/25 sm:grid-cols-3 xl:grid-cols-6">{figures.map(([n, label, tab]) => (

@@ -112,7 +112,7 @@ export default function Booking({ copy }) {
           </div>
         )}
         {["CANCELLED", "REJECTED", "EXPIRED"].includes(x.status) && <BookButton className="mt-6">{b.again}</BookButton>}
-        {sure && <div className="no-print mt-16"><Checkin booking={x} copy={copy} send={(guests) => post("checkin", { guests })} /></div>}
+        {sure && x.onlineCheckin && <div className="no-print mt-16"><Checkin booking={x} copy={copy} send={(guests) => post("checkin", { guests })} /></div>}
         {x.canCancel && (
           <div className="no-print mt-16 border-t border-ink/30 pt-6">
             <button type="button" className="link" onClick={() => ask.current.showModal()}>{b.cancel}</button>

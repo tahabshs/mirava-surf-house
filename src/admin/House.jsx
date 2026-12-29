@@ -8,7 +8,7 @@ import { PAGES } from "../../shared/pages.js";
 import { refreshProperty } from "../lib/site.js";
 import { calendarProblem } from "./errors.jsx";
 import Property from "./Property.jsx";
-import { Box, Btn, call, dateTime, Field, Head, inputClass, currency, money, nameOf, PhotoButton, shortDate, Table, useAdmin, useCan, useLoad, useTr } from "./kit.jsx";
+import { Box, Btn, call, dateTime, DownloadLink, Field, Head, inputClass, currency, money, nameOf, PhotoButton, shortDate, Table, useAdmin, useCan, useLoad, useTr } from "./kit.jsx";
 
 const Tag = ({ children, tone = "bg-sun" }) => <span className={`rounded px-2 py-0.5 text-xs font-bold ${tone}`}>{children}</span>;
 const L = { en: "", fr: "", ar: "" };
@@ -148,6 +148,22 @@ export function Sync() {
 
 /* ---------- settings ---------- */
 
+/** One file with everything: bookings, settings, photos. Only the owner may take it. */
+function Backups() {
+  const tr = useTr();
+  const { lang } = useAdmin();
+  const [b] = useLoad("/backup");
+  if (!b) return null;
+  const size = Math.max(0.1, b.size / 2 ** 20).toFixed(1);
+  return (
+    <Box title={tr("Backups", "Sauvegardes")} className="xl:col-span-2">
+      <p>{b.made ? tr(`Last one: ${dateTime(b.made, lang)}, with ${b.photos} photo(s), ${size} MB.`, `Dernière : ${dateTime(b.made, lang)}, avec ${b.photos} photo(s), ${size.replace(".", ",")} Mo.`) : tr("None yet.", "Aucune pour le moment.")} {b.copyProblem ? <strong className="text-clay">{tr("The copy to the second place did not work.", "La copie vers le deuxième endroit n’a pas marché.")}</strong> : b.secondPlace ? tr("Also copied to a second place.", "Copiée aussi à un deuxième endroit.") : tr("It is only on the server’s own disk.", "Elle n’est que sur le disque du serveur.")}</p>
+      <p className="mb-4 mt-1 text-sm text-ink/75">{tr("One is made every day. Take one home now and then, and keep it locked away: it holds your guests’ details.", "Il s’en fait une par jour. Emportez-en une de temps en temps et gardez-la sous clé : elle contient les coordonnées de vos clients.")}</p>
+      <DownloadLink href="backup.tar.gz">{tr("Download a fresh backup", "Télécharger une sauvegarde à jour")}</DownloadLink>
+    </Box>
+  );
+}
+
 export function Settings() {
   const tr = useTr();
   const { say } = useAdmin();
@@ -163,12 +179,12 @@ export function Settings() {
   const company = { name: tr("Company name", "Nom de la société"), form: tr("Legal form", "Forme juridique"), address: tr("Address", "Adresse"), rc: "RC", ice: "ICE", licence: tr("Tourist licence", "Autorisation touristique"), director: tr("Publication director", "Directeur de la publication"), host: tr("Website host", "Hébergeur"), cndp: tr("CNDP number", "Numéro CNDP") };
   return (
     <>
-      <Head title={tr("Settings", "Réglages")}>{can("owner") && <a className="rounded border border-ink/30 bg-white px-3.5 py-2 text-sm font-semibold hover:border-ink" href="/api/admin/export/backup.db">{tr("Download a backup", "Télécharger une sauvegarde")}</a>}<Btn onClick={save}>{tr("Save", "Enregistrer")}</Btn></Head>
+      <Head title={tr("Settings", "Réglages")}><Btn onClick={save}>{tr("Save", "Enregistrer")}</Btn></Head>
       <div className="grid gap-5 xl:grid-cols-2">
         <Property s={s} set={set} bad={bad} />
         {group("Contact", [{ k: "email", label: tr("House e-mail (receives everything)", "E-mail de la maison (reçoit tout)") }, { k: "whatsapp", label: "WhatsApp", hint: tr("With country code: 2126…", "Avec l’indicatif : 2126…") }, { k: "phone", label: tr("Phone shown on the site", "Téléphone affiché") }, { k: "instagram", label: "Instagram", hint: "https://instagram.com/…" }, { k: "facebook", label: "Facebook", hint: "https://facebook.com/…" }, { k: "tiktok", label: "TikTok", hint: "https://tiktok.com/@…" }])}
         {group(tr("Hours", "Horaires"), [{ k: "checkIn", label: tr("Check-in", "Arrivée") }, { k: "checkOut", label: tr("Check-out", "Départ") }, { k: "restaurantHours", label: "Restaurant" }, { k: "buffetHours", label: tr("Rooftop buffet", "Buffet rooftop") }])}
-        {group(tr("Booking rules", "Règles de réservation"), [{ k: "minNights", label: tr("Minimum nights", "Nuits minimum"), type: "number" }, { k: "minNightsMoroccan", label: tr("Minimum nights, Moroccan guests", "Nuits minimum, clients marocains"), type: "number" }, { k: "depositPercent", label: tr("Deposit to ask for, in %", "Acompte à demander, en %"), type: "number", hint: tr("0 = no deposit", "0 = pas d’acompte") }, { k: "requestHours", label: tr("Hours a request is held", "Heures de garde d’une demande"), type: "number" }, { k: "reminderDays", label: tr("Days before arrival when guests get a reminder", "Rappel par e-mail, en jours avant l’arrivée"), type: "number", hint: tr("0 = no reminder", "0 = pas de rappel") }, { k: "idRetentionDays", label: tr("Days identity details are kept after a stay", "Jours de conservation des pièces après le séjour"), type: "number" }, { k: "guestYears", label: tr("Years a guest’s contact details are kept", "Années de conservation des coordonnées d’un client"), type: "number", hint: tr("Counted from the last stay. 0 = kept until someone erases them.", "Comptées depuis le dernier séjour. 0 = gardées jusqu’à effacement manuel.") }])}
+        {group(tr("Booking rules", "Règles de réservation"), [{ k: "minNights", label: tr("Minimum nights", "Nuits minimum"), type: "number" }, { k: "minNightsMoroccan", label: tr("Minimum nights, Moroccan guests", "Nuits minimum, clients marocains"), type: "number" }, { k: "depositPercent", label: tr("Deposit to ask for, in %", "Acompte à demander, en %"), type: "number", hint: tr("0 = no deposit", "0 = pas d’acompte") }, { k: "requestHours", label: tr("Hours a request is held", "Heures de garde d’une demande"), type: "number" }, { k: "reminderDays", label: tr("Days before arrival when guests get a reminder", "Rappel par e-mail, en jours avant l’arrivée"), type: "number", hint: tr("0 = no reminder", "0 = pas de rappel") }, { k: "onlineCheckin", label: tr("Guests may send identity details online before they arrive", "Les clients peuvent envoyer leurs informations d’identité en ligne avant l’arrivée"), type: "bool", hint: tr("Open this only once the CNDP has authorised it.", "À n’ouvrir qu’une fois l’autorisation de la CNDP reçue.") }, { k: "idRetentionDays", label: tr("Days identity details are kept after a stay", "Jours de conservation des pièces après le séjour"), type: "number", hint: tr("They do not replace the signed guest forms, which must be kept for one year.", "Elles ne remplacent pas les bulletins signés, à garder un an.") }, { k: "guestYears", label: tr("Years a guest’s contact details are kept", "Années de conservation des coordonnées d’un client"), type: "number", hint: tr("Counted from the last stay. 0 = kept until someone erases them.", "Comptées depuis le dernier séjour. 0 = gardées jusqu’à effacement manuel.") }])}
         <Box title={tr("How guests pay", "Comment les clients paient")}>
           <p className="mb-4 text-sm text-ink/75">{tr("The site never takes money. Cash and bank transfer are always available.", "Le site n’encaisse jamais d’argent. Espèces et virement sont toujours disponibles.")}</p>
           <div className="grid gap-4">
@@ -182,6 +198,7 @@ export function Settings() {
           <p className="mt-3 text-sm text-ink/75">{tr("Shown as is on the cancellation page.", "Affiché tel quel sur la page d’annulation.")}</p>
         </Box>
         <Box title={tr("Company (legal pages)", "Société (pages légales)")} className="xl:col-span-2"><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{Object.entries(company).map(([k, label]) => <Field key={k} f={{ k: "c-" + k, label }} value={s.company[k]} onChange={(v) => set((x) => ({ ...x, company: { ...x.company, [k]: v } }))} />)}</div></Box>
+        {can("owner") && <Backups />}
       </div>
       <Btn className="mt-6" onClick={save}>{tr("Save", "Enregistrer")}</Btn>
     </>

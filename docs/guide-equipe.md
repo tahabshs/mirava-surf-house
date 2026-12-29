@@ -49,7 +49,8 @@ Les menus que votre compte ne permet pas n’apparaissent pas.
 - **Clic par erreur** : « Revenir sur… » annule la dernière étape, tant que la place est libre.
 - **Historique** : en bas de chaque réservation, qui a fait quoi et quand. Il ne peut pas être modifié.
 - **Client marocain** : le séjour minimum est de 2 nuits au lieu de 4. Vérifiez la pièce d’identité à l’arrivée.
-- **Fiche d’arrivée** : si le client l’a remplie en ligne, ses informations sont en bas de la réservation, pour la télédéclaration des nuitées. Cliquez sur « Afficher les informations » : chaque ouverture est enregistrée. Elles s’effacent seules après le délai choisi dans Réglages.
+- **Fiche d’arrivée** : si vous l’avez ouverte dans Réglages et que le client l’a remplie en ligne, ses informations sont en bas de la réservation, pour la télédéclaration des nuitées. Cliquez sur « Afficher les informations » : chaque ouverture est enregistrée. Elles s’effacent seules après le délai choisi dans Réglages.
+- **Déclaration obligatoire** : la loi 80-14 (articles 36 à 38) demande de déclarer chaque client en ligne le jour de son arrivée, de vérifier sa pièce d’identité et de lui faire signer un bulletin individuel, à garder un an. Le site ne déclare rien et ne remplace pas le bulletin signé. Ne pas le faire est puni par la loi (article 48).
 
 ### Modifier un séjour
 1. Ouvrez la réservation, puis « Modifier le séjour ».
@@ -90,7 +91,7 @@ Les paiements faits sur Airbnb ou Booking n’y sont pas : le site ne les conna�
 
 ## Prix
 - **Chambres** : prix normal par nuit, TTC. Une chambre partagée se vend au lit, une chambre privée à la chambre. Cochez ce qu’elle offre : le site l’affiche. Décochez « Ouverte à la réservation » pour la retirer du site un moment.
-- **Saisons** : une période avec un pourcentage (20 ou -10), ou un prix précis par chambre.
+- **Saisons** : une période avec un pourcentage (20 ou -10), ou un prix précis par chambre. Évitez que deux saisons se chevauchent : c’est celle qui commence la première qui compte.
 - **Codes promo** : remise en %, avec dates et nombre d’utilisations si besoin.
 - **Activités** : cours, location, yoga, repas, soins. Décochez « En vente » pour retirer une activité sans la supprimer.
 
@@ -127,4 +128,7 @@ Le site démarre en **mode test** : chambres et prix sont des exemples. L’écr
 3. Cliquez sur « Ouvrir aux vraies réservations ».
 
 ## Sauvegardes
-Une sauvegarde se fait chaque jour sur le serveur. Une fois par semaine, téléchargez-en une dans Réglages, « Télécharger une sauvegarde ». Elle contient des données personnelles : gardez-la dans un endroit protégé. Les photos n’y sont pas : gardez les originaux.
+Une sauvegarde complète (réservations, clients, réglages, photos) se fait chaque jour, et le site vérifie qu’elle est lisible. Le propriétaire la trouve en bas de « Réglages ».
+- **Si l’écran « Aujourd’hui » affiche un problème de sauvegarde** : prévenez la personne qui s’occupe du serveur. Ne l’ignorez pas, même si tout semble fonctionner.
+- **Une fois par mois** : cliquez sur « Télécharger une sauvegarde à jour » et rangez le fichier hors de la maison, sous clé. Il contient les coordonnées de vos clients.
+- **Remettre une sauvegarde** : cela se fait sur le serveur, site arrêté. Voir [BACKUP_AND_RESTORE.md](../BACKUP_AND_RESTORE.md) (en anglais).

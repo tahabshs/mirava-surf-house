@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { code, day, guest, PASSWORD, serve } from "./test-setup.js";
 
-const { all, db, get, insert, run, update } = await import("./db.js");
+const { all, db, get, insert, run, saveSetting, update } = await import("./db.js");
 const { byId, createBooking, createManual, saveCheckin } = await import("./bookings.js");
 const { checkIn, confirmBooking } = await import("./lifecycle.js");
 const { addPerson, changePerson, hashPassword, people, purgeSessions, signIn, userOf } = await import("./accounts.js");
@@ -45,7 +45,7 @@ test("each role holds exactly the permissions agreed for it", () => {
   assert.deepEqual(ROLES.OWNER, [...ROLES.ADMIN, "owner"]);
   const needs = Object.fromEntries(adminRouter().declared.map(([m, a, p]) => [`${m} ${a}`, p]));
   for (const [route, permission] of Object.entries({
-    "get /people": "owner", "post /people": "owner", "get /activity": "owner", "get /export/backup.db": "owner", "put /mode": "owner",
+    "get /people": "owner", "post /people": "owner", "get /activity": "owner", "get /backup": "owner", "get /export/backup.tar.gz": "owner", "put /mode": "owner",
     "put /settings": "settings", "get /outbox": "settings", "post /feeds": "settings", "get /export/payments.csv": "reports", "get /export/bookings.csv": "reports",
     "post /bookings/:id/refund": "money", "post /bookings/:id/correct": "money", "put /rooms/:id": "house", "post /promos": "house", "post /photos": "house", "post /bookings/:id/payment": "desk",
   })) assert.equal(needs[route], permission, route);
@@ -72,6 +72,8 @@ test("identity details are encrypted, and the team sees them only while they are
   const soon = createManual({ ...guest, arrival: day(50), departure: day(54), guests: 1, roomId: dorm.id }, me);
   const here = createManual({ ...guest, arrival: day(0), departure: day(3), guests: 1, roomId: dorm.id }, me);
   const papers = [{ name: "Test Guest", birth: "1990-01-01", nationality: "MA", documentType: "CIN", documentNumber: "SECRET-991", residence: "Agadir" }];
+  assert.throws(() => saveCheckin(here, papers), { code: "closed" }); // until the house opens the form
+  saveSetting("onlineCheckin", true);
   for (const b of [soon, here]) saveCheckin(b, papers);
   assert.ok(!JSON.stringify(all("SELECT * FROM checkins")).includes("SECRET-991"));
   const open = (b, role) => call("GET", `/bookings/${b.id}/identity`, role);

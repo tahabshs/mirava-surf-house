@@ -3,15 +3,15 @@ import { randomBytes } from "node:crypto";
 import { readdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import express from "express";
-import { all, db, DEFAULT_SETTINGS, get, insert, run, saveSetting, settings, transaction, update } from "./db.js";
+import { all, DEFAULT_SETTINGS, get, insert, run, saveSetting, settings, transaction, update } from "./db.js";
 import { env } from "./env.js";
 import { addPerson, changePassword, changePerson, closeSession, hasPeople, people, resetPassword, SESSION_HOURS, signIn, userOf } from "./accounts.js";
 import { byId, createManual, fail, freeUnits, quote, SOLD, takenByNight } from "./bookings.js";
+import { backupStatus, makeBackup } from "./backup.js";
 import { eraseGuest, guestCard, guestList, noteGuest, PAGE, phoneSearch, searchFor } from "./guests.js";
 import { isHttps } from "./headers.js";
 import { activity, eventsOf, logActivity, logEvent } from "./history.js";
 import { actionsFor, cancelBooking, changeContact, changeStay, checkIn, checkOut, confirmBooking, doubtsAbout, markNoShow, movePlaces, planChange, rejectBooking, undoStep } from "./lifecycle.js";
-import { copyDatabase } from "./migrations.js";
 import { correctLine, paymentMethods, paymentsOf, recordPayment, recordRefund } from "./payments.js";
 import { lateFeeds, newToken, syncFeeds } from "./ical.js";
 import { flushMail, mailReady, mailStatus, setMailAside, tryMailAgain } from "./mail.js";
@@ -95,6 +95,7 @@ const social = (site) => (v, k) => { const s = String(v ?? "").trim(); if (!s) r
 const num = (min, max) => (v, k) => (Number.isFinite(Number(v)) && Number(v) >= min && Number(v) <= max ? Number(v) : bad(k));
 const SETTINGS = {
   minNights: whole(1, 60), minNightsMoroccan: whole(1, 60), depositPercent: whole(0, 100), euroRate: num(0, 100000), requestHours: whole(1, 336), idRetentionDays: whole(1, 3650), guestYears: whole(0, 30), reminderDays: whole(0, 30),
+  onlineCheckin: (v) => v === true,
   policy: (v, k) => (Array.isArray(v) && v.length && v.length <= 6 ? v.map((p) => ({ days: whole(0, 365)(p.days, k), refund: whole(0, 100)(p.refund, k) })) : bad(k)),
   email: (v, k) => (!v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? String(v).trim() : bad(k)),
   whatsapp: (v) => String(v || "").replace(/\D/g, "").slice(0, 16),
@@ -126,6 +127,7 @@ function checklist() {
     { id: "company", ok: Boolean(s.company.name && s.company.address && s.company.ice), required: true },
     { id: "smtp", ok: mailReady(), required: true },
     { id: "siteUrl", ok: Boolean(env.siteUrl), required: true },
+    { id: "secondPlace", ok: Boolean(env.backupCopyDir) },
     { id: "whatsapp", ok: Boolean(s.whatsapp) },
     { id: "photos", ok: Object.keys(s.photos || {}).length > 0 },
     { id: "waves", ok: Boolean(env.waveKey) },
@@ -134,16 +136,8 @@ function checklist() {
 
 /* ---------- files ---------- */
 const TYPES = [["jpg", (b) => b[0] === 0xff && b[1] === 0xd8], ["png", (b) => b.readUInt32BE(0) === 0x89504e47], ["webp", (b) => b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP"]];
-export function backup(name = todayHere()) {
-  const dir = path.join(env.dataDir, "backups");
-  const file = copyDatabase(db, path.join(dir, `mirava-${name}.db`)); // today's copy is replaced by a fresher one
-  const mine = readdirSync(dir).filter((f) => /^mirava-\d{4}-\d\d-\d\d\.db$/.test(f)).sort();
-  mine.slice(0, -14).forEach((f) => unlinkSync(path.join(dir, f))); // keep two weeks
-  return file;
-}
-
 /**
- * Deletes uploaded photos that nothing has shown for a month: longer than the backups that might still need them are kept.
+ * Deletes uploaded photos that nothing has shown for a month. Backups hold their own copies.
  * The date of a file says when it was last in use.
  */
 export function purgePhotos() {
@@ -208,7 +202,7 @@ export function adminRouter() {
     const rooms = all("SELECT * FROM rooms WHERE active=1");
     const beds = rooms.reduce((n, x) => n + x.units, 0);
     res.json({
-      mode: settings().mode, mail: mailStatus(), calendars: lateFeeds(), checklist: can(req.user, "settings") ? checklist() : [], today,
+      mode: settings().mode, mail: mailStatus(), calendars: lateFeeds(), backup: can(req.user, "owner") ? backupStatus() : null, checklist: can(req.user, "settings") ? checklist() : [], today,
       arriving: all(`${brief} AND status='CONFIRMED' AND arrival<=? ORDER BY arrival`, test, today), leaving: all(`${brief} AND status='CHECKED_IN' AND departure<=? ORDER BY departure`, test, today),
       tonight: rooms.map((x) => ({ id: x.id, name: x.name, kind: x.kind, units: x.units, free: freeUnits(x, today, addDays(today, 1)) })),
       confirmed: get("SELECT COUNT(*) n FROM bookings WHERE test=? AND status='CONFIRMED' AND departure>?", test, today).n,
@@ -395,7 +389,8 @@ export function adminRouter() {
     file(req, res, `${slugOf(settings())}-reservations.csv`, csv([["Référence", "Statut", "Client", "E-mail", "Téléphone", "Profil", "Arrivée", "Départ", "Personnes", "Chambre", "Unités", ...["Hébergement", "Activités", "Remise", "Total TTC", "Payé"].map((x) => `${x} (${settings().currency})`)],
       ...rows.map((b) => { const sum = (t) => b.lines.filter((l) => l.type === t).reduce((n, l) => n + l.amount, 0); return [b.ref, b.status, b.name, b.email, b.phone, b.profile, b.arrival, b.departure, b.guests, JSON.parse(typeof b.room === "string" ? b.room : JSON.stringify(b.room)).fr, b.units, sum("stay"), sum("extra"), sum("promo"), b.total, b.paid]; })]));
   });
-  on("get", "/export/backup.db", "owner", (req, res) => { logActivity(req.user.name, "backup_downloaded"); res.download(backup()); });
+  on("get", "/backup", "owner", (_req, res) => res.json(backupStatus()));
+  on("get", "/export/backup.tar.gz", "owner", async (req, res) => { const file = await makeBackup(); logActivity(req.user.name, "backup_downloaded"); res.download(file); });
 
   /* editable tables */
   for (const [name, t] of Object.entries(TABLES)) {

@@ -139,7 +139,7 @@ export const inputClass = "w-full rounded border border-ink/30 bg-white px-3 py-
  */
 export function Field({ f, value, onChange, bad }) {
   const id = f.id || "a-" + f.k;
-  if (f.type === "bool") return <label className="flex items-center gap-2.5 self-end py-2"><input type="checkbox" checked={Boolean(value)} onChange={(e) => onChange(e.target.checked)} className="h-5 w-5 accent-ink" />{f.label}</label>;
+  if (f.type === "bool") return <label className="flex items-center gap-2.5 self-end py-2"><input type="checkbox" checked={Boolean(value)} onChange={(e) => onChange(e.target.checked)} className="h-5 w-5 shrink-0 accent-ink" /><span>{f.label}{f.hint && <span className="block text-xs text-ink/75">{f.hint}</span>}</span></label>;
   if (f.type === "pick") return <Pick f={f} value={value || []} onChange={onChange} />;
   const cls = `${inputClass} ${bad ? "!border-clay ring-2 ring-clay/40" : ""}`;
   const control = f.type === "select" ? (

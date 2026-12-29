@@ -185,6 +185,14 @@ test("the text version keeps the link, and the house's contacts are under each m
   assert.match(html, /\+212 528 00 00 00/);
 });
 
+test("guests are sent to the online identity form only when the house has opened it", () => {
+  const said = () => { createManual({ ...guest, lang: "en", guests: 1, roomId: room.id, arrival: day(42), departure: day(43) }, me); return all("SELECT html FROM outbox ORDER BY id DESC LIMIT 1")[0].html; };
+  assert.match(said(), /Bring an identity document/);
+  saveSetting("onlineCheckin", true);
+  assert.match(said(), /Fill in the check-in form/);
+  saveSetting("onlineCheckin", false);
+});
+
 test("the reminder: once per arrival date, in the day, and not right after another message", async () => {
   until(12);
   const reminders = () => all("SELECT o.recipient FROM outbox o WHERE kind='reminder'").length;

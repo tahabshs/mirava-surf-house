@@ -26,7 +26,7 @@ const DEED = { added: ["added", "ajout"], changed: ["changed", "modification"], 
 const ACTION = {
   signed_in: ["Signed in", "Connexion"], sign_in_failed: ["Wrong password", "Mot de passe incorrect"], password_changed: ["Changed their password", "A changé son mot de passe"], password_reset: ["Gave a temporary password", "A donné un mot de passe provisoire"],
   person_added: ["Added a person", "A ajouté une personne"], person_changed: ["Changed an account", "A modifié un compte"], identity_seen: ["Opened identity details", "A ouvert des pièces d’identité"], settings_changed: ["Changed settings", "A modifié les réglages"],
-  mode_changed: ["Switched the site mode", "A changé le mode du site"], photo_added: ["Added a photo", "A ajouté une photo"], exported: ["Downloaded an export", "A téléchargé un export"], backup_downloaded: ["Downloaded a backup", "A téléchargé une sauvegarde"],
+  mode_changed: ["Switched the site mode", "A changé le mode du site"], photo_added: ["Added a photo", "A ajouté une photo"], exported: ["Downloaded an export", "A téléchargé un export"], backup_downloaded: ["Downloaded a backup", "A téléchargé une sauvegarde"], restored: ["Brought a backup back", "A restauré une sauvegarde"],
   guest_note: ["Changed the note about a guest", "A modifié la note d’un client"], guest_erased: ["Erased a guest’s details", "A effacé les données d’un client"],
 };
 
