@@ -126,7 +126,7 @@ Your database holds one test booking, so nothing real is at risk today.
 
 ## Phase 8: tests and preparation for hosting (done)
 
-1. Browser tests of the complete journeys, kept in the project.
+1. Browser tests of the complete journeys and of accessibility, kept in the project.
 2. Backup of database and photos, verification, restore, retention, copy to another place (D2).
 3. Health check, clean shutdown, logs without personal data.
 4. The six guides requested: deployment, environment variables, backup, security and compliance, administration, client setup.

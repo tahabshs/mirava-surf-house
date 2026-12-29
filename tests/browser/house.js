@@ -79,4 +79,4 @@ export async function openBooking(page, { ref, name }) {
   await page.locator("main table button:visible, main li button:visible").filter({ hasText: name }).first().click();
   await page.locator("main", { hasText: ref }).locator("h2").first().waitFor();
 }
-export const hasStatus = (page, text) => page.locator("main section").first().locator("span", { hasText: text }).first().waitFor();
+export const hasStatus = (page, text) => page.locator("main section").first().getByText(text, { exact: true }).first().waitFor();

@@ -4,7 +4,7 @@ export default {
     colors: {
       ink: '#04222B',     // deep petrol, from the logo
       petrol: '#063B47',
-      glass: '#1C7F72',   // light through the wave face
+      glass: '#1A766A',   // light through the wave face
       foam: '#E8F2EE',
       sun: '#FFB071',     // dawn sky in the footage
       ember: '#F2703D',

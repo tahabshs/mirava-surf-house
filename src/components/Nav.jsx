@@ -15,15 +15,15 @@ export const MORE = ["rooms", "surf", "experiences", "food", "beauty", "rooftop"
 
 export function LangSwitch({ className = "" }) {
   const { lang, setLang } = useT();
-  const names = { en: "English", fr: "Français", ar: "العربية" };
+  const names = { en: "English", fr: "Français" };
   const { languages } = site.property;
   if (languages.length < 2) return null;
   return (
     <div className={`flex items-center text-sm ${className}`} role="group" aria-label="Language">
       {languages.map((l) => (
-        <button key={l} type="button" onClick={() => setLang(l)} aria-pressed={lang === l} aria-label={names[l]} lang={l}
+        <button key={l} type="button" onClick={() => setLang(l)} aria-pressed={lang === l} lang={l}
           className={`grid h-10 min-w-9 place-items-center px-1.5 transition-colors ${lang === l ? "font-bold text-sun" : "text-foam/75 hover:text-foam"}`}>
-          {l === "ar" ? "عربي" : l.toUpperCase()}
+          {l === "ar" ? "عربي" : <span>{l.toUpperCase()}<span className="sr-only"> {names[l]}</span></span>}
         </button>
       ))}
     </div>

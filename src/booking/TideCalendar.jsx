@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useT } from "../i18n/index.jsx";
 import { fill } from "../i18n/usePages.js";
-import { comma, formatDate, formatMetres, formatNumber } from "../lib/format.js";
+import { comma, formatDate, formatMetres, formatMoney, formatNumber } from "../lib/format.js";
 import { addDays, nightsBetween, todayHere } from "../../shared/stay.js";
 import { Link } from "../router.jsx";
 import { minNights, wavePath } from "./plan.js";
@@ -68,16 +68,17 @@ export default function TideCalendar({ plan, set, read, waves, copy }) {
     const wave = waves?.[d];
     const price = s === "arrive" || s === "leave" ? read.priceFrom(d) : Infinity;
     const note = { full: c.full, short: fill(c.tooShort, { n: min }) }[s];
-    const label = [formatDate(d, lang, { weekday: "long", day: "numeric", month: "long" }), d === arrival && c.arrival, d === departure && c.departure, wave !== undefined && fill(c.waves, { h: formatMetres(wave, lang) }), note].filter(Boolean).join(comma(lang));
+    const label = [formatDate(d, lang, { weekday: "long", day: "numeric", month: "long" }), d === arrival && c.arrival, d === departure && c.departure, wave !== undefined && fill(c.waves, { h: formatMetres(wave, lang) }), price < Infinity && fill(c.fromPrice, { x: formatMoney(price, lang) }), note].filter(Boolean).join(comma(lang));
     return (
-      <button key={d} type="button" data-day={d} tabIndex={d === cursor ? 0 : -1} aria-label={label} aria-pressed={Boolean(lit)} aria-disabled={["past", "full", "short"].includes(s)}
+      <button key={d} type="button" data-day={d} tabIndex={d === cursor ? 0 : -1} aria-pressed={Boolean(lit)} aria-disabled={["past", "full", "short"].includes(s)}
         onClick={() => { setCursor(d); pick(d); }} onPointerEnter={() => choosing && setHover(s === "leave" ? d : "")} onFocus={() => setCursor(d)}
         className={`relative isolate flex aspect-[1/1.12] flex-col justify-between overflow-hidden p-1.5 text-start focus-visible:z-10 focus-visible:outline-offset-[-3px] sm:p-2 ${lit ? "bg-sun" : s === "past" ? "opacity-35" : "bg-white/40 hover:bg-white/80"} ${s === "full" || s === "short" ? "cursor-not-allowed" : ""}`}>
         {(lit || (wave !== undefined && s !== "past")) && (
           <svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none" className={`absolute inset-0 -z-10 h-full w-full rtl:-scale-x-100 ${lit ? "water-in fill-petrol" : "fill-glass/30"}`}><path d={wavePath(d, waves)} /></svg>
         )}
-        <span className={`text-[15px] leading-none sm:text-lg ${mark ? "font-extrabold" : "font-semibold"} ${s === "full" && !lit ? "line-through opacity-60" : ""}`}>{formatNumber(Number(d.slice(8)), lang)}</span>
-        <span className={`text-[11px] leading-tight sm:text-xs ${lit ? "font-semibold text-foam" : ""}`}>
+        <span className="sr-only">{label}</span>
+        <span aria-hidden="true" className={`text-[15px] leading-none sm:text-lg ${mark ? "font-extrabold" : "font-semibold"} ${s === "full" && !lit ? "line-through opacity-60" : ""}`}>{formatNumber(Number(d.slice(8)), lang)}</span>
+        <span aria-hidden="true" className={`text-[11px] leading-tight sm:text-xs ${lit ? "font-semibold text-foam" : ""}`}>
           {mark ? <span className="block truncate">{d === arrival ? c.arrival : c.departure}</span>
             : s === "full" ? <span className="block truncate opacity-70">{c.full}</span>
             : price < Infinity && s !== "past" && !lit ? <bdi>{formatNumber(price, lang)}</bdi> : null}
