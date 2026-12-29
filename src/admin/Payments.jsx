@@ -9,7 +9,7 @@ const blank = () => ({ kind: "payment", amount: "", paidOn: todayInMorocco(), me
 /** Money received and given back for one booking. The site records it; it never moves money. */
 export default function Payments({ booking: b, onSaved }) {
   const tr = useTr();
-  const { lang, say } = useAdmin();
+  const { lang, say, ask } = useAdmin();
   const [line, setLine] = useState(blank);
   const [over, setOver] = useState(null); // what was still owed, once an amount went above it
   const [busy, setBusy] = useState(false);
@@ -21,9 +21,9 @@ export default function Payments({ booking: b, onSaved }) {
       .finally(() => setBusy(false));
   };
   const save = (e) => { e.preventDefault(); send(line.kind === "refund" ? "refund" : "payment", { ...line, amount: Number(line.amount) }); };
-  const correct = (p) => {
-    const note = window.prompt(tr(`Cancel this line of ${mad(p.amount)}? It stays visible, and an opposite line is added. Write why:`, `Annuler cette ligne de ${mad(p.amount)} ? Elle reste visible et une ligne opposée est ajoutée. Écrivez pourquoi :`));
-    if (note !== null) send("correct", { payment: p.id, note });
+  const correct = async (p) => {
+    const answer = await ask({ title: tr(`Cancel this line of ${mad(p.amount)}?`, `Annuler cette ligne de ${mad(p.amount)} ?`), text: tr("It stays visible, and an opposite line is added.", "Elle reste visible et une ligne opposée est ajoutée."), fields: [{ k: "note", label: tr("Why?", "Pourquoi ?"), required: true }], yes: tr("Add the correction", "Ajouter la correction") });
+    if (answer) send("correct", { payment: p.id, note: answer.note });
   };
   const corrected = new Set(b.payments.map((p) => p.corrects).filter(Boolean));
   const fields = [

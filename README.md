@@ -37,6 +37,15 @@ Daily backups stay on the same disk and cover the database only, so also copy th
 
 ## Bookings and payments
 Guests send a request. It holds the place for 48 hours (Settings) until the house confirms or declines. The site takes no money.
+
+    REQUESTED -> CONFIRMED -> CHECKED_IN -> CHECKED_OUT
+    REQUESTED -> REJECTED, CANCELLED or EXPIRED (an expired one can still be confirmed if its place is free)
+    CONFIRMED -> CANCELLED or NO_SHOW
+
+Check-in, check-out and no-show can be taken back. All moves are listed in `NEXT` in `server/lifecycle.js`; nothing else may change a status.
+Places are checked inside the same transaction that takes them, and the database itself refuses a night with more places taken than the room has.
+Every change is added to a history that cannot be edited. A booking keeps the prices agreed when it was made.
+
 The team writes down what it receives and gives back; the site calculates the status and what is left to pay.
 Payment lines are never changed or deleted: a mistake is cancelled by an opposite line. The database enforces this.
 
@@ -53,8 +62,12 @@ To go back: stop the site, put the older version of the code back, and replace `
 Back office, "Airbnb, Booking": calendars are exchanged by iCal links. Ours are read every 15 minutes; the platforms refresh on
 their own schedule, so a small risk of double booking remains. Hostelworld needs a channel manager.
 
+A platform often sends our own bookings back to us. An event that arrives on nights already full is treated as such a copy: its nights stay
+closed here, but it is not passed on to other platforms. It could also be a real sale, so the team is asked to look before confirming a
+request on those nights. If nothing here explains the event for a day, it becomes a normal outside stay.
+
 ## Where things are
 - `src/sections/`, `src/gl/`: the home page and its 3D. `src/pages/`: the other pages. `src/booking/`: booking and the guest's own page. `src/admin/`: back office.
 - `src/i18n/`: original texts in three languages. Changes made in the back office are stored in the database and win over these.
-- `server/`: API, prices and availability (`bookings.js`), payment records (`payments.js`), mail, calendars, back office. `shared/`: rules used by both sides.
+- `server/`: API, prices and availability (`bookings.js`), status changes and modified stays (`lifecycle.js`), history (`history.js`), payment records (`payments.js`), mail, calendars, back office. `shared/`: rules used by both sides.
 - Reduced motion, or no usable GPU: visitors get a static version with the same content.

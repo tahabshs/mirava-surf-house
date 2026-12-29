@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { api } from "../lib/site.js";
 
 /* Back-office words live beside their use: tr("English", "Français"). */
@@ -27,7 +27,7 @@ export const Box = ({ title, children, className = "" }) => <section className={
 export const Empty = ({ children }) => <p className="py-6 text-ink/75">{children}</p>;
 
 const STATUS = {
-  REQUESTED: ["To confirm", "À confirmer", "bg-ember"], CONFIRMED: ["Confirmed", "Confirmée", "bg-glass text-white"], CHECKED_IN: ["In the house", "Sur place", "bg-petrol text-white"], CHECKED_OUT: ["Left", "Partie", "bg-foam"],
+  REQUESTED: ["To confirm", "À confirmer", "bg-sun"], CONFIRMED: ["Confirmed", "Confirmée", "bg-glass text-white"], CHECKED_IN: ["In the house", "Sur place", "bg-petrol text-white"], CHECKED_OUT: ["Left", "Partie", "bg-glass/25"],
   CANCELLED: ["Cancelled", "Annulée", "bg-ink/15"], REJECTED: ["Refused", "Refusée", "bg-ink/15"], NO_SHOW: ["Did not come", "Non présentée", "bg-clay text-white"], EXPIRED: ["Expired", "Expirée", "bg-ink/15"],
 };
 const PAYMENT = {
@@ -42,6 +42,39 @@ function Badge({ words: [en, fr, tone] }) {
 export const Status = ({ value }) => <Badge words={STATUS[value]} />;
 export const PaymentStatus = ({ value }) => <Badge words={PAYMENT[value]} />;
 export const useStatusName = () => { const tr = useTr(); return (s) => tr(STATUS[s][0], STATUS[s][1]); };
+export const statusTone = (s) => STATUS[s][2];
+
+/** A question in the page: { title, text, fields, start, yes, danger, answer }. Used before anything that cannot be taken back. */
+export function AskDialog({ title, text, fields = [], start = {}, yes, danger, answer }) {
+  const tr = useTr();
+  const [values, setValues] = useState(start);
+  const box = useRef(null);
+  useEffect(() => { const d = box.current; d.showModal(); return () => d.close(); }, []);
+  const missing = fields.some((f) => f.required && !String(values[f.k] ?? "").trim());
+  return (
+    <dialog ref={box} aria-labelledby="ask-title" onCancel={(e) => { e.preventDefault(); answer(null); }} className="w-full max-w-lg rounded bg-white p-6 text-ink shadow-2xl backdrop:bg-ink/60">
+      <form onSubmit={(e) => { e.preventDefault(); if (!missing) answer(values); }}>
+        <h2 id="ask-title" className="text-xl font-bold">{title}</h2>
+        {text && <div className="mt-3 max-h-60 overflow-y-auto whitespace-pre-line">{text}</div>}
+        {fields.length > 0 && <div className="mt-5 grid gap-4">{fields.map((f) => <Field key={f.k} f={{ ...f, id: "ask-" + f.k }} value={values[f.k]} onChange={(v) => setValues((x) => ({ ...x, [f.k]: v }))} />)}</div>}
+        <div className="mt-6 flex flex-wrap gap-2"><Btn type="submit" tone={danger ? "danger" : "main"} disabled={missing}>{yes}</Btn><Btn tone="plain" onClick={() => answer(null)}>{tr("Go back", "Retour")}</Btn></div>
+      </form>
+    </dialog>
+  );
+}
+
+/** Saves something that may affect guests. If the server names bookings, shows them and saves again only after a yes. */
+export function useCarefulSave() {
+  const tr = useTr();
+  const { ask, lang } = useAdmin();
+  return useCallback((path, method, body) => call(path, method, body).catch(async (error) => {
+    if (error.code !== "has_bookings") throw error;
+    const list = error.data.bookings.map((b) => `${b.ref} · ${b.name} · ${shortDate(b.arrival, lang)} – ${shortDate(b.departure, lang)}`).join("\n");
+    const more = error.data.count > error.data.bookings.length ? "\n…" : "";
+    const go = await ask({ title: tr(`${error.data.count} booking(s) are on these dates`, `${error.data.count} réservation(s) sur ces dates`), text: `${tr("They stay valid. Contact these guests or move them:", "Elles restent valables. Contactez ces clients ou déplacez-les :")}\n\n${list}${more}`, yes: tr("Save anyway", "Enregistrer quand même"), danger: true });
+    return go ? call(path, method, { ...body, force: true }) : null;
+  }), [tr, ask, lang]);
+}
 
 export const inputClass = "w-full rounded border border-ink/30 bg-white px-3 py-2 text-[15px] focus:border-ink focus:outline-none focus:ring-2 focus:ring-sun";
 /**
@@ -49,7 +82,7 @@ export const inputClass = "w-full rounded border border-ink/30 bg-white px-3 py-
  * { k, label, type: text | area | number | date | bool | select | i18n | i18nArea, options, hint, empty }
  */
 export function Field({ f, value, onChange, bad }) {
-  const id = "a-" + f.k;
+  const id = f.id || "a-" + f.k;
   if (f.type === "bool") return <label className="flex items-center gap-2.5 self-end py-2"><input type="checkbox" checked={Boolean(value)} onChange={(e) => onChange(e.target.checked)} className="h-5 w-5 accent-ink" />{f.label}</label>;
   const cls = `${inputClass} ${bad ? "!border-clay ring-2 ring-clay/40" : ""}`;
   const control = f.type === "select" ? (
@@ -75,14 +108,15 @@ export function Field({ f, value, onChange, bad }) {
 /** List, add, change and delete the rows of one table. `line` draws a row; `extra` adds controls to the form. */
 export function Table({ name, fields, blank, line, title, intro, onChange, extra }) {
   const tr = useTr();
-  const { say } = useAdmin();
+  const { say, ask } = useAdmin();
+  const careful = useCarefulSave();
   const [rows, , setRows] = useLoad("/" + name);
   const [open, setOpen] = useState(null);
   const [bad, setBad] = useState("");
   if (!rows) return null;
   const done = (next) => { setRows(next); setOpen(null); setBad(""); say(tr("Saved", "Enregistré"), true); onChange?.(); };
-  const save = (e) => { e.preventDefault(); call(`/${name}${open.id ? "/" + open.id : ""}`, open.id ? "PUT" : "POST", open).then(done, (error) => { setBad(error.data?.field || ""); say(error); }); };
-  const remove = () => { if (window.confirm(tr("Delete for good?", "Supprimer définitivement ?"))) call(`/${name}/${open.id}`, "DELETE").then(done, say); };
+  const save = (e) => { e.preventDefault(); careful(`/${name}${open.id ? "/" + open.id : ""}`, open.id ? "PUT" : "POST", open).then((next) => next && done(next), (error) => { setBad(error.data?.field || ""); say(error); }); };
+  const remove = async () => { if (await ask({ title: tr("Delete for good?", "Supprimer définitivement ?"), yes: tr("Delete", "Supprimer"), danger: true })) call(`/${name}/${open.id}`, "DELETE").then(done, say); };
   return (
     <div>
       <Head title={title}><Btn onClick={() => { setBad(""); setOpen({ ...blank }); }}>{tr("Add", "Ajouter")}</Btn></Head>

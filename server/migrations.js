@@ -109,7 +109,48 @@ CREATE VIEW stays AS
     FROM bookings b) s;
 `;
 
-export const MIGRATIONS = [FIRST_TABLES, MANUAL_PAYMENTS];
+/**
+ * 3. The database itself refuses to sell a night twice, and every booking keeps its history.
+ * "occupied" is the one definition of what takes a place: stays, requests still on hold, closed dates and outside bookings.
+ */
+const CERTAIN = "('CONFIRMED','CHECKED_IN','CHECKED_OUT','NO_SHOW')";
+const SQL_NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
+/** Aborts when a night that the booking did not hold before is now above the room's capacity. */
+const refuseOversold = (heldBefore) => `
+  SELECT RAISE(ABORT, 'This room is already full on these nights') WHERE EXISTS (
+    SELECT 1 FROM (
+      SELECT NEW.arrival AS night
+      UNION SELECT start FROM occupied WHERE room_id = NEW.room_id
+      ${heldBefore ? "UNION SELECT COALESCE(OLD.left_on, OLD.departure)" : ""}) n
+    WHERE n.night >= NEW.arrival AND n.night < COALESCE(NEW.left_on, NEW.departure)
+      AND EXISTS (SELECT 1 FROM occupied WHERE source = 'booking' AND id = NEW.id)
+      ${heldBefore ? `AND NOT ((OLD.status IN ${CERTAIN} OR (OLD.status = 'REQUESTED' AND OLD.hold_until > ${SQL_NOW})) AND OLD.test = NEW.test
+        AND OLD.room_id = NEW.room_id AND OLD.units >= NEW.units AND n.night >= OLD.arrival AND n.night < COALESCE(OLD.left_on, OLD.departure))` : ""}
+      AND (SELECT SUM(o.units) FROM occupied o WHERE o.room_id = NEW.room_id AND (o.test IS NULL OR o.test = NEW.test) AND o.start <= n.night AND o.end > n.night)
+        > (SELECT units FROM rooms WHERE id = NEW.room_id));`;
+const SAFE_BOOKINGS = `
+ALTER TABLE bookings ADD COLUMN left_on TEXT; -- the guest left early or never came: free again from this night
+ALTER TABLE bookings ADD COLUMN close_reason TEXT NOT NULL DEFAULT '';
+ALTER TABLE blocks ADD COLUMN uncovered_since TEXT; -- see applyFeed
+
+CREATE VIEW occupied AS
+  SELECT 'booking' AS source, id, room_id, test, arrival AS start, COALESCE(left_on, departure) AS end, units, NULL AS feed_id, 0 AS echo FROM bookings
+    WHERE COALESCE(left_on, departure) > arrival AND (status IN ${CERTAIN} OR (status = 'REQUESTED' AND hold_until > ${SQL_NOW}))
+  UNION ALL SELECT 'block', id, room_id, NULL, start, end, units, feed_id, echo FROM blocks;
+
+CREATE TRIGGER bookings_not_oversold_new AFTER INSERT ON bookings BEGIN ${refuseOversold(false)} END;
+CREATE TRIGGER bookings_not_oversold_change AFTER UPDATE OF status, test, arrival, departure, left_on, room_id, units, hold_until ON bookings BEGIN ${refuseOversold(true)} END;
+
+CREATE TABLE booking_events (
+  id INTEGER PRIMARY KEY, booking_id INTEGER NOT NULL REFERENCES bookings(id), at TEXT NOT NULL, author TEXT NOT NULL,
+  action TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}');
+CREATE INDEX booking_events_booking ON booking_events(booking_id);
+INSERT INTO booking_events (booking_id, at, author, action) SELECT id, created, CASE source WHEN 'site' THEN 'Guest' ELSE 'Back office' END, 'created' FROM bookings;
+CREATE TRIGGER booking_events_never_change BEFORE UPDATE ON booking_events BEGIN SELECT RAISE(ABORT, 'History is never changed'); END;
+CREATE TRIGGER booking_events_never_deleted BEFORE DELETE ON booking_events BEGIN SELECT RAISE(ABORT, 'History is never deleted'); END;
+`;
+
+export const MIGRATIONS = [FIRST_TABLES, MANUAL_PAYMENTS, SAFE_BOOKINGS];
 
 const versionOf = (db) => db.prepare("PRAGMA user_version").get().user_version;
 

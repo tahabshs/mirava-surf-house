@@ -20,7 +20,7 @@ export function exportFeed(token) {
   const room = get("SELECT * FROM rooms WHERE id=?", feed.room_id);
   const from = todayInMorocco();
   const to = addDays(from, 540);
-  const taken = takenByNight(room.id, from, to, { exceptFeed: feed.id });
+  const taken = takenByNight(room.id, from, to, { exceptFeed: feed.id, echoes: false });
   const events = [];
   for (const d of eachNight(from, to)) {
     if (room.active && room.units > (taken[d] || 0)) continue;
@@ -56,9 +56,13 @@ export function parseCalendar(source) {
   return events;
 }
 
+const DAY_OLD = 864e5;
 /**
- * Replaces a feed's blocks with what the channel says now. An event that first appears on nights already
- * full elsewhere is either our own booking coming back or a double booking: it is flagged, never counted.
+ * Replaces a feed's blocks with what the channel says now. An event that first appears on nights already full
+ * is usually our own booking coming back, but it can be a double booking: it is flagged as an echo.
+ * An echo still closes its nights here, so cancelling our booking never sells them again by mistake. It is not passed on
+ * to the other channels, or two calendars would keep repeating each other. If nothing else explains it for a whole day,
+ * it is a real outside stay and becomes a normal one.
  */
 export function applyFeed(feed, events) {
   const room = get("SELECT * FROM rooms WHERE id=?", feed.room_id);
@@ -67,7 +71,9 @@ export function applyFeed(feed, events) {
     const known = new Map(all("SELECT * FROM blocks WHERE feed_id=?", feed.id).map((b) => [`${b.uid}|${b.start}|${b.end}`, b]));
     for (const e of events.filter((x) => x.end > today)) {
       const key = `${e.uid}|${e.start}|${e.end}`;
-      if (known.delete(key)) continue;
+      const before = known.get(key);
+      known.delete(key);
+      if (before) { reviewEcho(room, before, today); continue; }
       const start = e.start < today ? today : e.start;
       const echo = Number(eachNight(start, e.end).every((d) => freeUnits(room, d, addDays(d, 1)) === 0));
       insert("blocks", { room_id: room.id, start: e.start, end: e.end, units: feed.units, reason: feed.channel, feed_id: feed.id, uid: e.uid, echo });
@@ -75,6 +81,16 @@ export function applyFeed(feed, events) {
     for (const old of known.values()) run("DELETE FROM blocks WHERE id=?", old.id);
     run("UPDATE feeds SET last_sync=?, last_error=NULL WHERE id=?", now(), feed.id);
   });
+}
+
+function reviewEcho(room, block, today) {
+  if (!block.echo) return;
+  const start = block.start < today ? today : block.start;
+  const taken = takenByNight(room.id, start, block.end, { exceptBlock: block.id });
+  const explained = eachNight(start, block.end).every((d) => (taken[d] || 0) >= room.units);
+  if (explained) run("UPDATE blocks SET uncovered_since=NULL WHERE id=?", block.id);
+  else if (!block.uncovered_since) run("UPDATE blocks SET uncovered_since=? WHERE id=?", now(), block.id);
+  else if (Date.now() - Date.parse(block.uncovered_since) > DAY_OLD) run("UPDATE blocks SET echo=0, uncovered_since=NULL WHERE id=?", block.id);
 }
 
 export async function syncFeeds(only) {

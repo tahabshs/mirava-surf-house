@@ -60,7 +60,7 @@ Your database holds one test booking, so nothing real is at risk today.
 - `UNPAID`, `DEPOSIT_RECEIVED`, `PARTIALLY_PAID`, `FULLY_PAID` and `REFUNDED` each have a test.
 - A payment above the total is refused without an authorised adjustment. Corrections add a line and never erase one.
 
-## Phase 3: reservation engine
+## Phase 3: reservation engine (done)
 
 1. Check time and availability again at confirmation (B1). Count outside stays in every case (B2).
 2. A database trigger refuses any oversold night, whatever the code does (D3).

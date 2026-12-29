@@ -3,7 +3,8 @@ import path from "node:path";
 import express from "express";
 import { insert, now, run, settings } from "./db.js";
 import { env } from "./env.js";
-import { ApiError, availability, byKey, cancelBooking, createBooking, expireHolds, fail, guestView, purgeCheckins, quote, saveCheckin, validEmail } from "./bookings.js";
+import { ApiError, availability, byKey, createBooking, fail, guestView, purgeCheckins, quote, saveCheckin, validEmail } from "./bookings.js";
+import { cancelBooking, expireHolds } from "./lifecycle.js";
 import { exportFeed, stayCalendar, syncFeeds } from "./ical.js";
 import { flushMail, mailMessage, mailStatus, rememberBase } from "./mail.js";
 import { adminRouter, backup } from "./admin.js";
@@ -73,7 +74,7 @@ export function createApp({ dist } = {}) {
   });
   const mine = (req) => byKey(req.params.ref, req.query.key || req.body?.key);
   api.get("/bookings/:ref", limit(120, 5), (req, res) => { expireHolds(); res.set("Cache-Control", "no-store").json(guestView(mine(req))); });
-  api.post("/bookings/:ref/cancel", (req, res) => { const b = cancelBooking(mine(req), { by: "guest" }); flushMail(); res.json(guestView(b)); });
+  api.post("/bookings/:ref/cancel", (req, res) => { const b = cancelBooking(mine(req), { by: "guest", reason: req.body.reason }); flushMail(); res.json(guestView(b)); });
   api.post("/bookings/:ref/checkin", (req, res) => { const b = mine(req); saveCheckin(b, req.body.guests); res.json(guestView(b)); });
   api.get("/bookings/:ref/calendar.ics", (req, res) => res.set({ "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'attachment; filename="mirava.ics"' }).send(stayCalendar(mine(req))));
 

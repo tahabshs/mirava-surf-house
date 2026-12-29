@@ -5,11 +5,13 @@ import path from "node:path";
 import express from "express";
 import { all, db, DEFAULT_SETTINGS, get, insert, now, run, saveSetting, settings, transaction, update } from "./db.js";
 import { env } from "./env.js";
-import { byId, cancelBooking, confirmBooking, createManual, fail, freeUnits, quote } from "./bookings.js";
+import { byId, createManual, fail, freeUnits, quote, takenByNight } from "./bookings.js";
+import { eventsOf, logEvent } from "./history.js";
+import { actionsFor, cancelBooking, changeContact, changeStay, checkIn, checkOut, confirmBooking, doubtsAbout, markNoShow, planChange, rejectBooking, undoStep } from "./lifecycle.js";
 import { copyDatabase } from "./migrations.js";
 import { correctLine, paymentMethods, paymentsOf, recordPayment, recordRefund } from "./payments.js";
 import { newToken, syncFeeds } from "./ical.js";
-import { mailStatus } from "./mail.js";
+import { flushMail, mailStatus } from "./mail.js";
 import { addDays, CATEGORIES, eachNight, isDate, MOMENTS, todayInMorocco } from "../shared/stay.js";
 
 /* ---------- session ---------- */
@@ -44,8 +46,25 @@ const roomId = (v, k) => (get("SELECT id FROM rooms WHERE id=?", Number(v) || 0)
 const photos = (v) => (Array.isArray(v) ? v.filter((p) => /^\/(uploads|assets)\/[\w.-]+$/.test(p)).slice(0, 12) : []);
 const inOrder = (r) => { if (r.start && r.end && r.end < r.start) bad("end"); };
 
+/** Stays from today on that take places in a room. */
+const upcoming = (roomId) => all("SELECT b.id, b.ref, b.name, b.arrival, b.departure FROM occupied o JOIN bookings b ON b.id=o.id WHERE o.source='booking' AND o.room_id=? AND o.end>? AND o.test=? ORDER BY b.arrival", roomId, todayInMorocco(), settings().mode === "live" ? 0 : 1);
+/** Closing something that is already booked is allowed, but never without saying so first. */
+const warnAbout = (bookings, force) => { if (bookings.length && !force) fail("has_bookings", 409, { bookings: bookings.slice(0, 20), count: bookings.length }); };
+/** Nights from today on where more is taken than the room has. */
+const oversoldNights = (room, extra = 0, from = todayInMorocco(), to = addDays(todayInMorocco(), 400), options = {}) => {
+  const taken = takenByNight(room.id, from, to, { echoes: false, ...options });
+  return eachNight(from, to).filter((d) => (taken[d] || 0) + extra > room.units);
+};
+
 const TABLES = {
-  rooms: { fields: { kind: oneOf("shared", "private"), units: whole(1, 200), capacity: whole(1, 12), price: whole(1, 100000), bath: oneOf("shared", "private"), name: i18n, text: i18n, photos, active: flag, sort: whole(0, 999) }, saved: { example: 0 }, order: "sort, id" },
+  rooms: { fields: { kind: oneOf("shared", "private"), units: whole(1, 200), capacity: whole(1, 12), price: whole(1, 100000), bath: oneOf("shared", "private"), name: i18n, text: i18n, photos, active: flag, sort: whole(0, 999) }, saved: { example: 0 }, order: "sort, id",
+    check: (r, id, force) => {
+      if (!id) return;
+      const booked = upcoming(id);
+      if (!r.active) warnAbout(booked, force);
+      const over = new Set(oversoldNights({ id, units: r.units }));
+      if (over.size) warnAbout(booked.filter((b) => eachNight(b.arrival, b.departure).some((d) => over.has(d))), force);
+    } },
   activities: { fields: { category: oneOf(...CATEGORIES), price: whole(0, 100000), unit: oneOf("person", "item"), moment: oneOf(...MOMENTS), name: i18n, text: i18n, active: flag, sort: whole(0, 999) }, saved: { example: 0 }, order: "sort, id" },
   seasons: { fields: { name: str(80, true), start: day, end: day, percent: whole(-90, 500), prices: (v) => Object.fromEntries(Object.entries(v || {}).filter(([k, p]) => /^\d+$/.test(k) && Number(p) > 0).map(([k, p]) => [k, Math.round(Number(p))])) }, order: "start",
     check: (r, id) => { inOrder(r); if (get("SELECT id FROM seasons WHERE id<>? AND start<=? AND end>=?", id || 0, r.end, r.start)) fail("season_overlap"); } },
@@ -54,7 +73,12 @@ const TABLES = {
   events: { fields: { date: day, time: str(20), title: i18n, text: i18n }, order: "date DESC" },
   feeds: { fields: { room_id: roomId, channel: str(40, true), url: (v, k) => { const s = String(v ?? "").trim(); return !s || /^https:\/\/\S+$/.test(s) ? s : bad(k); }, units: whole(1, 200) }, created: () => ({ token: newToken() }), order: "id" },
   blocks: { fields: { room_id: roomId, start: day, end: day, units: whole(1, 200), reason: str(120) }, order: "start DESC", where: "feed_id IS NULL",
-    check: (r) => { if (r.end <= r.start) bad("end"); } },
+    check: (r, id, force) => {
+      if (r.end <= r.start) bad("end");
+      const room = get("SELECT * FROM rooms WHERE id=?", r.room_id);
+      const over = new Set(oversoldNights(room, r.units, r.start, r.end, { exceptBlock: id || 0 }));
+      if (over.size) warnAbout(upcoming(r.room_id).filter((b) => eachNight(b.arrival, b.departure).some((d) => over.has(d))), force);
+    } },
 };
 
 /* ---------- settings ---------- */
@@ -126,6 +150,8 @@ export function adminRouter() {
     next();
   });
 
+  const authorOf = () => "Back office"; // one shared sign-in for now
+
   r.get("/overview", (_req, res) => {
     const today = todayInMorocco();
     const s = settings();
@@ -135,11 +161,13 @@ export function adminRouter() {
     const beds = rooms.reduce((n, x) => n + x.units, 0);
     res.json({
       mode: s.mode, mail: mailStatus(), checklist: checklist(), today,
-      arriving: all(`${brief} AND status='CONFIRMED' AND arrival=?`, test, today), leaving: all(`${brief} AND status='CONFIRMED' AND departure=?`, test, today),
-      inHouse: get("SELECT COALESCE(SUM(guests),0) n FROM bookings WHERE test=? AND status='CONFIRMED' AND arrival<=? AND departure>?", test, today, today).n,
+      arriving: all(`${brief} AND status='CONFIRMED' AND arrival<=? ORDER BY arrival`, test, today), leaving: all(`${brief} AND status='CHECKED_IN' AND departure<=? ORDER BY departure`, test, today),
+      inHouse: get("SELECT COALESCE(SUM(guests),0) n FROM bookings WHERE test=? AND status='CHECKED_IN'", test).n,
       requests: all(`${brief} AND status='REQUESTED' ORDER BY created`, test),
       refunds: all("SELECT id, ref, name, refund_due FROM stays WHERE test=? AND refund_due>0", test),
       upcoming: all(`${brief} AND status='CONFIRMED' AND arrival>? ORDER BY arrival LIMIT 8`, test, today),
+      oversold: all("SELECT * FROM rooms").flatMap((x) => { const nights = oversoldNights(x); return nights.length ? [{ room: x.name, nights: nights.length, first: nights[0] }] : []; }),
+      outside: all("SELECT b.id, b.start, b.end, b.reason, r.name room FROM blocks b JOIN rooms r ON r.id=b.room_id WHERE b.echo=1 AND b.uncovered_since IS NOT NULL AND b.end>?", today),
       occupancy: eachNight(today, addDays(today, 30)).map((d) => ({ date: d, share: beds ? 1 - rooms.reduce((n, x) => n + freeUnits(x, d, addDays(d, 1)), 0) / beds : 0 })),
       unread: get("SELECT COUNT(*) n FROM messages WHERE read=0").n,
       visits: all("SELECT day, SUM(count) count FROM visits WHERE day>=? GROUP BY day ORDER BY day", addDays(today, -29)),
@@ -154,8 +182,8 @@ export function adminRouter() {
     const test = settings().mode === "live" ? 0 : 1;
     res.json({
       from, to,
-      rooms: all("SELECT * FROM rooms WHERE active=1 ORDER BY sort, id").map((x) => ({ id: x.id, name: x.name, units: x.units, kind: x.kind, free: eachNight(from, to).map((d) => freeUnits(x, d, addDays(d, 1))) })),
-      bookings: all("SELECT id, ref, name, room_id, units, arrival, departure, status FROM bookings WHERE test=? AND arrival<? AND departure>? AND (status='CONFIRMED' OR (status='REQUESTED' AND hold_until>?)) ORDER BY arrival", test, to, from, now()),
+      rooms: all("SELECT * FROM rooms WHERE active=1 OR id IN (SELECT room_id FROM occupied WHERE start<? AND end>?) ORDER BY sort, id", to, from).map((x) => ({ id: x.id, name: x.name, units: x.units, kind: x.kind, active: x.active, free: eachNight(from, to).map((d) => freeUnits(x, d, addDays(d, 1))) })),
+      bookings: all("SELECT b.id, b.ref, b.name, b.room_id, b.units, o.start, o.end, b.status FROM occupied o JOIN bookings b ON b.id=o.id WHERE o.source='booking' AND o.test=? AND o.start<? AND o.end>? ORDER BY o.start", test, to, from),
       blocks: all("SELECT * FROM blocks WHERE start<? AND end>? ORDER BY start", to, from),
     });
   });
@@ -167,23 +195,32 @@ export function adminRouter() {
     res.json(all("SELECT * FROM stays WHERE test=? AND (?='' OR status=?) AND (ref LIKE ? OR name LIKE ? OR email LIKE ? OR phone LIKE ?) ORDER BY arrival DESC, id DESC LIMIT 300", settings().mode === "live" ? 0 : 1, status, status, q, q, q, q));
   });
   const booking = (req) => byId(Number(req.params.id) || 0) || fail("not_found", 404);
-  const full = (b) => ({ ...b, payments: paymentsOf(b.id), methods: paymentMethods(), checkin: get("SELECT data, created FROM checkins WHERE booking_id=?", b.id) || null });
+  const full = (b) => ({ ...b, payments: paymentsOf(b.id), methods: paymentMethods(), events: eventsOf(b.id), can: actionsFor(b), doubts: doubtsAbout(b), checkin: get("SELECT data, created FROM checkins WHERE booking_id=?", b.id) || null });
   r.get("/bookings/:id", (req, res) => res.json(full(booking(req))));
   r.post("/quote", (req, res) => res.json(quote(req.body, { staff: true })));
-  r.post("/bookings", (req, res) => res.json(full(createManual(req.body))));
+  r.post("/bookings", (req, res) => res.json(full(createManual(req.body || {}, authorOf(req)))));
+  r.post("/bookings/:id/preview", (req, res) => { const { row, ...plan } = planChange(booking(req), req.body || {}); res.json({ ...plan, total: row.total, units: row.units, lines: row.lines }); });
   r.post("/bookings/:id/:action", (req, res) => {
     const b = booking(req);
     const body = req.body || {};
-    const author = "Back office"; // one shared sign-in for now
+    const author = authorOf(req);
     const actions = {
-      confirm: () => (b.status === "REQUESTED" ? confirmBooking(b) : fail("not_active", 409)),
-      cancel: () => cancelBooking(b, { by: "house", refund: body.amount }),
+      confirm: () => confirmBooking(b, author, { checked: body.checked === true }),
+      reject: () => rejectBooking(b, body, author),
+      cancel: () => cancelBooking(b, { by: "house", refund: body.refund, reason: body.reason }, author),
+      checkin: () => checkIn(b, author),
+      checkout: () => checkOut(b, author),
+      noshow: () => markNoShow(b, author),
+      undo: () => undoStep(b, author),
+      change: () => changeStay(b, body, author),
+      contact: () => changeContact(b, body, author),
       payment: () => recordPayment(b, body, author),
       refund: () => recordRefund(b, body, author),
       correct: () => correctLine(b, body, author),
-      note: () => update("bookings", b.id, { staff_note: String(body.note || "").slice(0, 3000) }),
+      note: () => { update("bookings", b.id, { staff_note: String(body.note || "").slice(0, 3000) }); logEvent(b.id, "note", author); },
     };
     (actions[Object.hasOwn(actions, req.params.action) ? req.params.action : ""] || (() => fail("not_found", 404)))();
+    flushMail();
     res.json(full(byId(b.id)));
   });
 
@@ -239,7 +276,7 @@ export function adminRouter() {
   const rows = (name, t) => all(`SELECT * FROM ${name} ${t.where ? "WHERE " + t.where : ""} ORDER BY ${t.order}`);
   const clean = (t, body, id) => {
     const row = Object.fromEntries(Object.entries(t.fields).map(([k, check]) => [k, check(body?.[k], k)]));
-    t.check?.(row, id);
+    t.check?.(row, id, body?.force === true);
     return { ...row, ...t.saved };
   };
   r.get("/:table", (req, res) => res.json(rows(req.params.table, table(req))));

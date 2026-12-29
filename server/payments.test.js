@@ -3,7 +3,8 @@ import { after, before, test } from "node:test";
 import { code, day, guest, serve } from "./test-setup.js";
 
 const { all, db, run, saveSetting, update } = await import("./db.js");
-const { byId, cancelBooking, confirmBooking, createBooking } = await import("./bookings.js");
+const { byId, createBooking } = await import("./bookings.js");
+const { cancelBooking, confirmBooking } = await import("./lifecycle.js");
 const { correctLine, paymentsOf, recordPayment, recordRefund } = await import("./payments.js");
 
 const [dorm] = all("SELECT * FROM rooms ORDER BY id");
@@ -12,7 +13,7 @@ let web, at = 20;
 before(async () => { web = await serve(); });
 after(() => web.close());
 /** A confirmed stay of 1440 MAD with a deposit of 432, on dates nobody else uses. */
-const stay = (x = {}) => { at += 5; return confirmBooking(createBooking({ arrival: day(at), departure: day(at + 4), guests: 2, profile: "international", roomId: dorm.id, ...guest, ...x })); };
+const stay = (x = {}) => { at += 5; return confirmBooking(createBooking({ arrival: day(at), departure: day(at + 4), guests: 2, profile: "international", roomId: dorm.id, ...guest, ...x }), me); };
 const cash = (amount, x = {}) => ({ amount, method: "cash", ...x });
 
 test("payment status follows the lines written down", () => {
@@ -64,7 +65,7 @@ test("a request takes no money before the house confirms it, a cancelled stay ow
   at += 5;
   const asked = createBooking({ arrival: day(at), departure: day(at + 4), guests: 1, profile: "international", roomId: dorm.id, ...guest });
   assert.throws(() => recordPayment(asked, cash(10), me), code("not_confirmed"));
-  const off = cancelBooking(asked, { by: "house" });
+  const off = cancelBooking(asked, { by: "house", reason: "Guest asked" });
   assert.equal(off.balance, 0);
   assert.throws(() => recordPayment(off, cash(10), me), (e) => e.code === "over_total" && e.extra.max === 0);
 });
@@ -74,8 +75,8 @@ test("refunds are written down by hand and follow the cancellation", () => {
   recordPayment(b, cash(1000), me);
   assert.throws(() => recordRefund(b, cash(1001), me), code("over_paid"));
   recordRefund(b, cash(100, { note: "Lesson cancelled by the sea" }), me);
-  assert.throws(() => cancelBooking(byId(b.id), { by: "house", refund: 901 }), code("amount"));
-  const off = cancelBooking(byId(b.id), { by: "house", refund: 600 });
+  assert.throws(() => cancelBooking(byId(b.id), { by: "house", reason: "Storm", refund: 901 }), code("amount"));
+  const off = cancelBooking(byId(b.id), { by: "house", reason: "Storm", refund: 600 });
   assert.deepEqual([off.paid, off.refund_due, off.payment_status], [900, 600, "PARTIALLY_PAID"]); // cancelling alone gives nothing back
   let now = recordRefund(off, cash(200), me);
   assert.equal(now.refund_due, 400);
@@ -122,7 +123,7 @@ test("confirmed guests see the deposit and how to send it, nobody else does", as
   const b = createBooking({ arrival: day(at), departure: day(at + 4), guests: 1, profile: "international", roomId: dorm.id, ...guest });
   const page = async () => (await fetch(`${web.base}/api/bookings/${b.ref}?key=${b.token}`)).json();
   assert.deepEqual([(await page()).status, (await page()).depositDue, (await page()).depositInfo], ["REQUESTED", 0, ""]);
-  confirmBooking(b);
+  confirmBooking(b, me);
   assert.deepEqual([(await page()).depositDue, (await page()).depositInfo], [b.deposit, "RIB 000 111"]);
   assert.match(db.prepare("SELECT html FROM outbox ORDER BY id DESC").get().html, /RIB 000 111/);
   assert.ok(!(await (await fetch(`${web.base}/api/site`)).text()).includes("RIB"));

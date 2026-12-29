@@ -61,6 +61,7 @@ export default function Booking({ copy }) {
   const [{ ref, key }] = useState(query);
   const [state, setState] = useState({ status: "loading" });
   const [note, setNote] = useState("");
+  const [why, setWhy] = useState("");
   const ask = useRef(null);
   const path = `/bookings/${encodeURIComponent(ref)}`;
   const load = useCallback(() => api(`${path}?key=${encodeURIComponent(key)}`).then((booking) => setState({ status: "ready", booking }), (error) => setState((s) => (s.booking ? s : { status: error.code === "not_found" ? "missing" : "error" }))), [path, key]);
@@ -70,7 +71,7 @@ export default function Booking({ copy }) {
   const cancel = async () => {
     ask.current.close();
     setNote("");
-    try { setState({ status: "ready", booking: await post("cancel") }); }
+    try { setState({ status: "ready", booking: await post("cancel", { reason: why }) }); }
     catch (error) { setNote(copy.book.errors[error.code] || copy.book.errors.other); load(); }
   };
 
@@ -93,7 +94,7 @@ export default function Booking({ copy }) {
     <div className="gutter grid gap-14 py-14 md:py-20 lg:grid-cols-[1fr_400px] lg:gap-20">
       <div>
         <h1 className="display h-xl max-w-[9em]">{b.h[words]}</h1>
-        <p className="mt-6 max-w-xl text-xl leading-relaxed">{fill(b.p[sure && !x.emailed ? "link" : words], { email: x.email, time, x: money(x.refundDue) })}</p>
+        <p className="mt-6 max-w-xl text-xl leading-relaxed">{fill(b.p[sure && !x.emailed ? "link" : words], { email: x.email, time })}{x.refundDue > 0 && <span className="mt-3 block font-semibold">{fill(b.refundDue, { x: money(x.refundDue) })}</span>}</p>
         <p role="status" className="mt-4 min-h-6 max-w-xl font-semibold text-clay">{note}</p>
 
         {x.depositDue > 0 && (
@@ -116,7 +117,9 @@ export default function Booking({ copy }) {
           <div className="no-print mt-16 border-t border-ink/30 pt-6">
             <button type="button" className="link" onClick={() => ask.current.showModal()}>{b.cancel}</button>
             <dialog ref={ask} aria-label={b.cancel} className="max-w-lg bg-sand p-8 text-ink backdrop:bg-ink/80">
-              <p className="text-xl leading-relaxed">{fill(b.cancelAsk, { x: money(x.refund.amount), n: x.refund.percent })}</p>
+              <p className="text-xl leading-relaxed">{x.paid > 0 ? fill(b.cancelAsk, { x: money(x.refund.amount), n: x.refund.percent }) : b.cancelPlain}</p>
+              <label htmlFor="cancel-why" className="mt-5 block text-sm">{b.cancelWhy}</label>
+              <input id="cancel-why" maxLength="500" value={why} onChange={(e) => setWhy(e.target.value)} className="field-ink" />
               <div className="mt-7 flex flex-wrap items-center gap-6">
                 <Button as="button" type="button" tone="ink" autoFocus onClick={() => ask.current.close()}>{b.cancelNo}</Button>
                 <button type="button" className="link font-semibold text-clay" onClick={cancel}>{b.cancelYes}</button>

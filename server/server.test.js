@@ -3,7 +3,8 @@ import { after, before, test } from "node:test";
 import { code, day, guest, serve } from "./test-setup.js";
 
 const { all, get, insert, run, saveSetting, update } = await import("./db.js");
-const { availability, byId, cancelBooking, createBooking, expireHolds, quote } = await import("./bookings.js");
+const { availability, byId, createBooking, quote } = await import("./bookings.js");
+const { cancelBooking, expireHolds } = await import("./lifecycle.js");
 const { recordPayment } = await import("./payments.js");
 const { applyFeed, exportFeed, parseCalendar } = await import("./ical.js");
 

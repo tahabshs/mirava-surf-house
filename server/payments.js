@@ -2,6 +2,7 @@
 // Lines are only added (the database refuses changes); a mistake is cancelled by a second, opposite line.
 import { all, get, insert, now, settings, transaction } from "./db.js";
 import { byId, fail, text } from "./bookings.js";
+import { logEvent } from "./history.js";
 import { isDate, todayInMorocco } from "../shared/stay.js";
 
 const LARGEST = 10_000_000;
@@ -22,6 +23,7 @@ function readLine(input) {
 const write = (id, author, work) => transaction(() => {
   const line = work(byId(id));
   insert("payments", { booking_id: id, created: now(), author, ...line });
+  logEvent(id, line.corrects ? "correction" : line.kind, author, { amount: line.amount, reason: line.adjustment || (line.corrects ? line.note : "") });
   return byId(id);
 });
 

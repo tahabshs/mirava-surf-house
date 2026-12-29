@@ -15,6 +15,8 @@ const COPY = {
     confirmed: ["Your stay at Mirava is confirmed", "Your place by the ocean is ready. Fill in the check-in form before you arrive and you can go straight to the beach."],
     requested: ["We received your booking request", "We are holding your place while we check the details. We will answer by e-mail or WhatsApp very soon."],
     cancelled: ["Your booking is cancelled", "Your booking at Mirava has been cancelled. If a refund is due, the house will contact you to send it back."],
+    rejected: ["We cannot take your request", "We are sorry: we could not accept these dates. Nothing is due. Other dates or another room may be free, and we would be glad to help you find them."],
+    changed: ["Your booking has changed", "Here are the new details of your stay. If something is not right, answer this e-mail."],
     expired: ["Your booking request has ended", "We could not confirm your request in time, so the place is no longer held. You are welcome to choose new dates."],
   },
   fr: {
@@ -22,6 +24,8 @@ const COPY = {
     confirmed: ["Votre séjour à Mirava est confirmé", "Votre place face à l’océan est prête. Remplissez la fiche d’arrivée avant de venir et filez directement à la plage."],
     requested: ["Nous avons reçu votre demande", "Nous gardons votre place le temps de vérifier les détails. Réponse très bientôt par e-mail ou WhatsApp."],
     cancelled: ["Votre réservation est annulée", "Votre réservation à Mirava a été annulée. Si un remboursement est dû, la maison vous contacte pour vous le rendre."],
+    rejected: ["Nous ne pouvons pas accepter votre demande", "Nous sommes désolés : nous n’avons pas pu accepter ces dates. Rien n’est dû. D’autres dates ou une autre chambre sont peut-être libres, et nous vous aiderons volontiers à les trouver."],
+    changed: ["Votre réservation a changé", "Voici les nouveaux détails de votre séjour. Si quelque chose ne va pas, répondez à cet e-mail."],
     expired: ["Votre demande a expiré", "Nous n’avons pas pu confirmer votre demande à temps, la place n’est donc plus gardée. Vous pouvez choisir de nouvelles dates."],
   },
   ar: {
@@ -29,6 +33,8 @@ const COPY = {
     confirmed: ["تم تأكيد إقامتك في ميرافا", "مكانك أمام المحيط جاهز. املأ استمارة الوصول قبل قدومك لتذهب مباشرة إلى الشاطئ."],
     requested: ["توصلنا بطلب حجزك", "نحتفظ بمكانك ريثما نتحقق من التفاصيل. سنجيبك قريبًا عبر البريد أو واتساب."],
     cancelled: ["تم إلغاء حجزك", "أُلغي حجزك في ميرافا. إذا كان هناك مبلغ مستحق لك فسيتصل بك البيت لإعادته."],
+    rejected: ["لا يمكننا قبول طلبك", "نعتذر، لم نتمكن من قبول هذه التواريخ. لا يترتب عليك أي مبلغ. قد تتوفر تواريخ أخرى أو غرفة أخرى ويسعدنا أن نساعدك في إيجادها."],
+    changed: ["تغيّر حجزك", "إليك التفاصيل الجديدة لإقامتك. إذا كان هناك خطأ فأجب على هذه الرسالة."],
     expired: ["انتهت صلاحية طلبك", "لم نتمكن من تأكيد طلبك في الوقت المناسب، ولم يعد المكان محجوزًا. يمكنك اختيار تواريخ جديدة."],
   },
 };
