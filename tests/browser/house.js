@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { chromium } from "playwright-core";
+import { chromium, firefox, webkit } from "playwright-core";
 import { addDays, todayHere } from "../../shared/stay.js";
 
 export const day = (n) => addDays(todayHere(), n);
@@ -40,8 +40,12 @@ export async function openHouse(kind = "first", more = {}) {
   };
 }
 
+/** BROWSER_ENGINE=webkit (what iPhones use) or firefox, after: npx playwright-core install webkit firefox */
+const ENGINE = { webkit, firefox }[process.env.BROWSER_ENGINE];
+
 /** Chrome, else Edge, else the browser installed by: npx playwright-core install chromium */
 export async function openBrowser() {
+  if (ENGINE) return ENGINE.launch();
   for (const channel of [process.env.BROWSER_CHANNEL, "chrome", "msedge", undefined]) {
     try { return await chromium.launch({ channel }); } catch { /* not on this computer */ }
   }
@@ -51,7 +55,7 @@ export async function openBrowser() {
 const SIZES = { desktop: { viewport: { width: 1360, height: 900 } }, phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } };
 /** A visitor with their own cookies. `page.wrong` collects the errors of the page itself. */
 export async function visitor(browser, size = "desktop", more = {}) {
-  const page = await (await browser.newContext({ ...SIZES[size], extraHTTPHeaders: ownAddress(), ...more })).newPage();
+  const page = await (await browser.newContext({ ...SIZES[size], ...(ENGINE === firefox && { isMobile: undefined }), extraHTTPHeaders: ownAddress(), ...more })).newPage();
   page.setDefaultTimeout(12000);
   page.wrong = [];
   page.on("pageerror", (e) => page.wrong.push(e.message));
