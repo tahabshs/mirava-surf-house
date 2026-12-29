@@ -135,9 +135,9 @@ Your database holds one test booking, so nothing real is at risk today.
 - Install, tests and build pass from a fresh clone.
 - A backup is restored into an empty folder, and the restored site is compared with the original.
 
-## Phase 9: release
+## Phase 9: release (done)
 
-`RELEASE_CHECKLIST.md`, with PASS, FAIL, NOT TESTED or BLOCKED and the evidence for each requirement, then the final report.
+[RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md), with PASS, FAIL, NOT TESTED or BLOCKED and the evidence for each requirement, then the final report.
 
 ## What only the house can provide
 

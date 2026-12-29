@@ -10,6 +10,9 @@ Needs Node 22.13 or newer.
     npm test                         # rules, prices, payments, database updates, calendars, access, backups
     npm run test:browser             # complete journeys in a real browser: guest, team, a second house, accessibility, attacks
 
+The browser tests use Chrome or Edge. For the engine of iPhones, or Firefox: `npx playwright-core install webkit firefox`, then set
+`BROWSER_ENGINE` to `webkit` or `firefox`.
+
 The back office is at `/admin`. Create the first account on the computer that runs the site:
 
     npm run owner amina "Amina Alaoui"
@@ -25,6 +28,7 @@ Other people are added in the back office, under Team.
 | Setting up another house | [CLIENT_SETUP_GUIDE.md](CLIENT_SETUP_GUIDE.md) |
 | The owner and the team | [ADMIN_USER_GUIDE.md](ADMIN_USER_GUIDE.md), in French [docs/guide-equipe.md](docs/guide-equipe.md) |
 | Protection of the data, open legal points | [SECURITY_AND_COMPLIANCE.md](SECURITY_AND_COMPLIANCE.md) |
+| What is proven, what is not, what stands before the opening | [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) |
 
 ## Settings that live in `.env`
 Copy `.env.example` to `.env`. Every variable is explained in [ENVIRONMENT_VARIABLES.md](ENVIRONMENT_VARIABLES.md). Never commit `.env`.

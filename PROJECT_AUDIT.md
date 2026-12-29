@@ -1,6 +1,7 @@
 # Mirava: project audit
 
 Audited on 29 December 2026, at commit `c6c8eff` on `main`. No application code was changed.
+**This is the state before the work.** Where things stand now: [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
 
 **Verdict: not ready for real guests.** The foundation is sound and worth keeping. Two defects can sell the same bed twice,
 the back office has no user accounts, and the daily work of a surf house (changing a stay, checking a guest in) is missing.
