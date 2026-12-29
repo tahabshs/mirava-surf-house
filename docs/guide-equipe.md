@@ -96,9 +96,19 @@ Les paiements faits sur Airbnb ou Booking n’y sont pas : le site ne les conna�
 
 Une réservation déjà faite garde son prix.
 
+## Réglages : la maison
+Tout ce qui dit de quelle maison il s’agit se trouve en haut de « Réglages ». Le site, les e-mails et les exports suivent aussitôt.
+- **Noms et adresse** : en français, anglais et arabe. Dans Textes, ils apparaissent entre accolades, par exemple {house} pour le nom court.
+- **Logo** : une image claire à fond transparent. Sans logo, le site écrit le nom.
+- **Monnaie** : elle ne peut plus changer dès qu’il y a de vraies réservations. Les prix gardent leurs chiffres : si vous passez du dirham à l’euro pendant les tests, corrigez chaque prix.
+- **Langues** : décochez celles que vous ne voulez pas proposer. La langue principale sert aux visiteurs qui en parlent une autre.
+- **Position et heure** : la position place la maison sur la carte. Le fuseau horaire décide à quelle heure commence une nouvelle journée.
+
+Si une case est mal remplie, elle s’entoure de rouge et rien n’est enregistré.
+
 ## Site
 - **Soirées rooftop** : ajoutez date, heure, titre et musiciens. Les soirées passées disparaissent seules.
-- **Textes** : choisissez une page ou cherchez une phrase, corrigez-la en français, anglais et arabe, puis « Enregistrer ». Videz le champ pour retrouver l’original. Ne modifiez pas les mots entre {accolades}.
+- **Textes** : choisissez une page ou cherchez une phrase, corrigez-la en français, anglais et arabe, puis « Enregistrer ». Videz le champ pour retrouver l’original. Ne modifiez pas les mots entre {accolades}. La section « Moteurs de recherche : titres et descriptions » change ce que montrent les moteurs de recherche.
 - **Photos** : « Remplacer ». Les photos de téléphone sont réduites automatiquement. La mention « image d’ambiance » disparaît quand vous mettez votre photo.
 - **Messages** : tout ce qui arrive par les formulaires, même si l’e-mail ne part pas. L’administration y voit aussi les e-mails écrits par le site. « Accepté par le serveur d’e-mail » veut dire que le message est parti, pas que le client l’a lu.
 - **Rappel avant l’arrivée** : le site écrit au client trois jours avant (« Réglages » pour changer ce nombre ; 0 = pas de rappel).

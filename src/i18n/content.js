@@ -35,7 +35,7 @@ export const content = {
     hero: {
       h: ["Where the ocean", "meets your soul."],
       s: "An escape shaped by the rhythm of the waves, the warmth of Morocco and the beauty of slowing down.",
-      cta: "Discover Mirava",
+      cta: "Discover {house}",
       scroll: "Scroll",
       dive: "Dive in",
       now: "In the water now",
@@ -43,7 +43,7 @@ export const content = {
     phil: {
       h: ["More than a", "place to stay."],
       p: [
-        "Mirava is a surf retreat on the hills of Tamraght. Rooms, ocean sessions, shared meals and quiet rooftop evenings belong to one rhythm.",
+        "{house} is a surf retreat on the hills of {place}. Rooms, ocean sessions, shared meals and quiet rooftop evenings belong to one rhythm.",
         "Come for the waves. Stay for the people you meet, the food you share and the pace you rediscover.",
       ],
     },
@@ -56,7 +56,7 @@ export const content = {
     },
     surf: {
       h: ["Read the wave.", "Ride it home."],
-      p: "Tamraght sits on one of Morocco’s best-loved surf coasts. The beach is two minutes from the house.",
+      p: "{place} sits on one of Morocco’s best-loved surf coasts. The beach is {beachTrip} from the house.",
       items: [
         ["Surf lessons", "Guided sessions for your level."],
         ["Beach sessions", "Time on the sand and in the water."],
@@ -92,21 +92,21 @@ export const content = {
     },
     loc: {
       h: "On the hill, facing the beach.",
-      p: "Mirava sits on a hill facing the beach, about two minutes away by car.",
-      addr: "Tisaliouine, Tamraght, Aourir, Agadir, Morocco",
+      p: "{house} sits on a hill facing the beach, {beachTrip} away.",
+      addr: "{addressLine}",
       cta: "Get directions",
-      hill: "Mirava",
+      hill: "{house}",
       beach: "The beach",
-      drive: "2 min by car",
+      drive: "{beachTrip}",
+      map: ["Show the map", "It comes from Google, which then sees your visit."],
     },
     contact: {
       h: ["Your next chapter", "starts by the ocean."],
-      p: "Ready to discover Mirava? Get in touch and let’s make your next escape unforgettable.",
+      p: "Ready to discover {house}? Get in touch and let’s make your next escape unforgettable.",
       wa: ["WhatsApp", "Chat with the team."],
       ig: ["Instagram", "Follow the house."],
       em: ["Email", "Write to us below."],
-      soon: "Coming soon",
-      waMsg: "Hello Mirava! I would like to know more about your surf retreat.",
+      waMsg: "Hello {house}! I would like to know more about your surf retreat.",
       f: {
         name: "Name",
         email: "Email",
@@ -130,8 +130,8 @@ export const content = {
       follow: "Follow",
     },
     report: {
-      h: "Tamraght, right now",
-      forecast: "Tamraght",
+      h: "{place}, right now",
+      forecast: "{place}",
       period: "Swell period",
       from: "Swell from",
       water: "Water",
@@ -220,7 +220,7 @@ export const content = {
     hero: {
       h: ["Là où l’océan", "rejoint votre âme."],
       s: "Une escapade rythmée par les vagues, la chaleur du Maroc et le plaisir de ralentir.",
-      cta: "Découvrir Mirava",
+      cta: "Découvrir {house}",
       scroll: "Défiler",
       dive: "Plonger",
       now: "Dans l’eau maintenant",
@@ -228,7 +228,7 @@ export const content = {
     phil: {
       h: ["Bien plus qu’un", "lieu de séjour."],
       p: [
-        "Mirava est une maison de surf sur les hauteurs de Tamraght. Chambres, sessions en mer, repas partagés et soirées calmes sur le toit forment un seul rythme.",
+        "{house} est une maison de surf sur les hauteurs de {place}. Chambres, sessions en mer, repas partagés et soirées calmes sur le toit forment un seul rythme.",
         "Venez pour les vagues. Restez pour les rencontres, la table partagée et le temps retrouvé.",
       ],
     },
@@ -241,7 +241,7 @@ export const content = {
     },
     surf: {
       h: ["Lisez la vague.", "Surfez-la jusqu’au bout."],
-      p: "Tamraght compte parmi les côtes de surf les plus aimées du Maroc. La plage est à deux minutes de la maison.",
+      p: "{place} compte parmi les côtes de surf les plus aimées du Maroc. La plage est à {beachTrip} de la maison.",
       items: [
         ["Cours de surf", "Sessions guidées selon votre niveau."],
         ["Sessions plage", "Du temps sur le sable et dans l’eau."],
@@ -277,21 +277,21 @@ export const content = {
     },
     loc: {
       h: "Sur la colline, face à la plage.",
-      p: "Mirava est perchée sur une colline face à la plage, à environ deux minutes en voiture.",
-      addr: "Tisaliouine, Tamraght, Aourir, Agadir, Maroc",
+      p: "{house} est perchée sur une colline face à la plage, à {beachTrip}.",
+      addr: "{addressLine}",
       cta: "Itinéraire",
-      hill: "Mirava",
+      hill: "{house}",
       beach: "La plage",
-      drive: "2 min en voiture",
+      drive: "{beachTrip}",
+      map: ["Afficher la carte", "Elle vient de Google, qui voit alors votre visite."],
     },
     contact: {
       h: ["Votre prochain chapitre", "commence face à l’océan."],
-      p: "Envie de découvrir Mirava ? Écrivez-nous et faisons de votre prochaine escapade un souvenir inoubliable.",
+      p: "Envie de découvrir {house} ? Écrivez-nous et faisons de votre prochaine escapade un souvenir inoubliable.",
       wa: ["WhatsApp", "Discutez avec l’équipe."],
       ig: ["Instagram", "Suivez la maison."],
       em: ["E-mail", "Écrivez-nous ci-dessous."],
-      soon: "Bientôt",
-      waMsg: "Bonjour Mirava ! J’aimerais en savoir plus sur votre retraite de surf.",
+      waMsg: "Bonjour {house} ! J’aimerais en savoir plus sur votre retraite de surf.",
       f: {
         name: "Nom",
         email: "E-mail",
@@ -315,8 +315,8 @@ export const content = {
       follow: "Suivre",
     },
     report: {
-      h: "Tamraght, en ce moment",
-      forecast: "Tamraght",
+      h: "{place}, en ce moment",
+      forecast: "{place}",
       period: "Période",
       from: "Houle de",
       water: "Eau",
@@ -405,7 +405,7 @@ export const content = {
     hero: {
       h: ["حيث يلتقي المحيط", "بروحك."],
       s: "استراحة بإيقاع الأمواج، ودفء المغرب، ومتعة التمهّل.",
-      cta: "اكتشف ميرافا",
+      cta: "اكتشف {house}",
       scroll: "مرّر",
       dive: "اغطس",
       now: "في الماء الآن",
@@ -413,7 +413,7 @@ export const content = {
     phil: {
       h: ["أكثر من", "مكان للإقامة."],
       p: [
-        "ميرافا بيت لركوب الأمواج على تلال تمراغت. الغرف وجلسات البحر والوجبات المشتركة وأمسيات السطح الهادئة تجتمع في إيقاع واحد.",
+        "{house} بيت لركوب الأمواج على تلال {place}. الغرف وجلسات البحر والوجبات المشتركة وأمسيات السطح الهادئة تجتمع في إيقاع واحد.",
         "تعالَ من أجل الأمواج، وابقَ من أجل الناس والطعام والوقت الذي تستعيده.",
       ],
     },
@@ -426,7 +426,7 @@ export const content = {
     },
     surf: {
       h: ["اقرأ الموجة.", "وامتطها."],
-      p: "تقع تمراغت على واحد من أحبّ سواحل ركوب الأمواج في المغرب. الشاطئ على بعد دقيقتين من البيت.",
+      p: "تقع {place} على واحد من أحبّ سواحل ركوب الأمواج في المغرب. الشاطئ على بعد {beachTrip} من البيت.",
       items: [
         ["دروس ركوب الأمواج", "حصص مُوجَّهة حسب مستواك."],
         ["جلسات الشاطئ", "وقت على الرمال وفي الماء."],
@@ -462,21 +462,21 @@ export const content = {
     },
     loc: {
       h: "على التلّة، قبالة الشاطئ.",
-      p: "يقع ميرافا على تلّة قبالة الشاطئ، على بعد دقيقتين تقريبًا بالسيارة.",
-      addr: "تيسالويين، تمراغت، أورير، أكادير، المغرب",
+      p: "يقع {house} على تلّة قبالة الشاطئ، على بعد {beachTrip}.",
+      addr: "{addressLine}",
       cta: "احصل على الاتجاهات",
-      hill: "ميرافا",
+      hill: "{house}",
       beach: "الشاطئ",
-      drive: "دقيقتان بالسيارة",
+      drive: "على بعد {beachTrip}",
+      map: ["أظهر الخريطة", "تأتي من Google التي ترى حينها زيارتك."],
     },
     contact: {
       h: ["فصلك القادم", "يبدأ عند المحيط."],
-      p: "هل أنت مستعد لاكتشاف ميرافا؟ راسلنا ولنجعل رحلتك القادمة لا تُنسى.",
+      p: "هل أنت مستعد لاكتشاف {house}؟ راسلنا ولنجعل رحلتك القادمة لا تُنسى.",
       wa: ["واتساب", "تحدّث مع الفريق."],
       ig: ["إنستغرام", "تابع البيت."],
       em: ["البريد", "اكتب لنا أدناه."],
-      soon: "قريبًا",
-      waMsg: "مرحبًا ميرافا! أود معرفة المزيد عن تجربة ركوب الأمواج لديكم.",
+      waMsg: "مرحبًا {house}! أود معرفة المزيد عن تجربة ركوب الأمواج لديكم.",
       f: {
         name: "الاسم",
         email: "البريد الإلكتروني",
@@ -500,8 +500,8 @@ export const content = {
       follow: "تابعنا",
     },
     report: {
-      h: "تمراغت، في هذه اللحظة",
-      forecast: "تمراغت",
+      h: "{place}، في هذه اللحظة",
+      forecast: "{place}",
       period: "فترة الموج",
       from: "اتجاه الموج",
       water: "الماء",

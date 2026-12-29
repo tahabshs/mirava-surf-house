@@ -2,13 +2,13 @@ import { useState } from "react";
 import { Check, Minus, Plus } from "lucide-react";
 import { useT } from "../i18n/index.jsx";
 import { fill } from "../i18n/usePages.js";
-import { formatDate, formatMetres, formatMoney } from "../lib/format.js";
+import { comma, formatDate, formatMetres, formatMoney } from "../lib/format.js";
 import { verdictIndex } from "../lib/marine.js";
 import { photo, site } from "../lib/site.js";
 import { Link } from "../router.jsx";
 import { Money, useLocal } from "../pages/parts.jsx";
 import { CATEGORIES, MAX_GUESTS, MOMENTS } from "../../shared/stay.js";
-import { daysOf, minNights, nightsOf, wavePath } from "./plan.js";
+import { daysOf, minNights, nightsOf, wavePath, withParty } from "./plan.js";
 import TideCalendar from "./TideCalendar.jsx";
 
 export function Stepper({ value, min = 1, max, onChange, labels, label, small }) {
@@ -30,10 +30,14 @@ const Choice = ({ on, onClick, children, className = "" }) => (
 
 /* ---------- 1. dates ---------- */
 
-export function DatesStep({ plan, set, read, table, retry, waves, copy }) {
+export function DatesStep({ plan, set, say, read, table, retry, waves, copy }) {
   const c = copy.dates;
-  // A smaller or larger party changes which nights are free, so the stay is chosen again.
-  const change = (x) => set({ ...x, departure: "", arrival: "" });
+  // A smaller or larger party changes which nights are free. Dates that no longer fit are chosen again, and the guest is told.
+  const change = (x) => {
+    const next = withParty(table.data, plan, x);
+    set(next);
+    if (plan.arrival && !next.arrival) say(c.lost);
+  };
   return (
     <>
       <div className="mb-10 flex flex-wrap items-end gap-x-12 gap-y-6">
@@ -65,38 +69,42 @@ const Beds = ({ total, left, mine }) => (
   </div>
 );
 
-export function BedStep({ plan, set, read, copy }) {
+export function BedStep({ plan, set, read, copy, back }) {
   const { lang } = useT();
   const local = useLocal();
   const b = copy.bed;
   const n = nightsOf(plan);
+  const free = read.roomsFor(plan.arrival, plan.departure).length > 0;
   return (
-    <ul className="grid gap-x-10 gap-y-14 sm:grid-cols-2">
-      {site.rooms.map((room) => {
-        const left = read.left(room.id, plan.arrival, plan.departure);
-        const need = read.need(room.id);
-        const full = left < need;
-        const on = plan.roomId === room.id && !full;
-        return (
-          <li key={room.id}>
-            <button type="button" aria-pressed={on} disabled={full} onClick={() => set({ roomId: room.id })} data-open={on || undefined} data-full={full || undefined} className="door-card group block w-full text-start disabled:cursor-not-allowed">
-              <span className={`arch relative mx-auto block aspect-[3/3.7] max-w-sm bg-ink [perspective:1100px] ${full ? "grayscale" : ""}`}>
-                <img src={room.photos[0] || photo(room.kind === "shared" ? "s6" : "s2")} alt="" className="absolute inset-0 h-full w-full object-cover" />
-                <span className="door door-l" /><span className="door door-r" />
-              </span>
-              <span className="mt-6 flex items-start justify-between gap-4">
-                <span className="display h-md">{local(room.name)}</span>
-                <span className={`mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 border-ink ${on ? "bg-ink text-sun" : ""}`}>{on && <Check size={18} strokeWidth={3} />}</span>
-              </span>
-              <span className="mt-2 block">{local(room.text)}</span>
-              <span className="mt-4 flex flex-wrap items-center justify-between gap-3"><Beds total={room.units} left={left} mine={on ? need : 0} /><span className="font-semibold">{full ? b.full : left <= 3 ? fill(b.free, { n: left }) : ""}</span></span>
-              {!full && <span className="mt-4 block text-lg"><Money value={read.stayPrice(room.id, plan.arrival, plan.departure)} className="display text-2xl" /> <span className="block text-base">{fill(b.stay, { n })}{room.kind === "private" && need > 1 && `, ${fill(b.units, { n: need, g: plan.guests })}`}</span></span>}
-              <span className="sr-only">{on ? b.chosen : b.choose} {formatMoney(room.price, lang)}</span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      {!free && <p role="status" className="mb-10 bg-ink px-5 py-4 text-lg text-foam">{b.none} <button type="button" onClick={back} className="link font-semibold text-sun">{copy.dates.clear}</button></p>}
+      <ul className="grid gap-x-10 gap-y-14 sm:grid-cols-2">
+        {site.rooms.map((room) => {
+          const left = read.left(room.id, plan.arrival, plan.departure);
+          const need = read.need(room.id);
+          const full = left < need;
+          const on = plan.roomId === room.id && !full;
+          return (
+            <li key={room.id}>
+              <button type="button" aria-pressed={on} disabled={full} onClick={() => set({ roomId: room.id })} data-open={on || undefined} data-full={full || undefined} className="door-card group block w-full text-start disabled:cursor-not-allowed">
+                <span className={`arch relative mx-auto block aspect-[3/3.7] max-w-sm bg-ink [perspective:1100px] ${full ? "grayscale" : ""}`}>
+                  <img src={room.photos[0] || photo(room.kind === "shared" ? "s6" : "s2")} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                  <span className="door door-l" /><span className="door door-r" />
+                </span>
+                <span className="mt-6 flex items-start justify-between gap-4">
+                  <span className="display h-md">{local(room.name)}</span>
+                  <span className={`mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 border-ink ${on ? "bg-ink text-sun" : ""}`}>{on && <Check size={18} strokeWidth={3} />}</span>
+                </span>
+                <span className="mt-2 block">{local(room.text)}</span>
+                <span className="mt-4 flex flex-wrap items-center justify-between gap-3"><Beds total={room.units} left={left} mine={on ? need : 0} /><span className="font-semibold">{full ? b.full : left <= 3 ? fill(b.free, { n: left }) : ""}</span></span>
+                {!full && <span className="mt-4 block text-lg"><Money value={read.stayPrice(room.id, plan.arrival, plan.departure)} className="display text-2xl" /> <span className="block text-base">{fill(b.stay, { n })}{room.kind === "private" && need > 1 && `${comma(lang)}${fill(b.units, { n: need, g: plan.guests })}`}</span></span>}
+                <span className="sr-only">{on ? b.chosen : b.choose} {formatMoney(room.price, lang)}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }
 
@@ -176,7 +184,8 @@ export function DaysStep({ plan, set, waves, copy, common }) {
 
 /* ---------- 4. you ---------- */
 
-export function YouStep({ plan, set, quote, errors, terms, setTerms, copy }) {
+/** `children` is the summary to read before sending, on screens too small to show it beside the form. */
+export function YouStep({ plan, set, quote, errors, terms, setTerms, copy, children }) {
   const { lang } = useT();
   const y = copy.you;
   const [code, setCode] = useState(plan.promo);
@@ -185,7 +194,7 @@ export function YouStep({ plan, set, quote, errors, terms, setTerms, copy }) {
       <label htmlFor={"b-" + name} className="text-sm">{y[name]}</label>
       {props.rows
         ? <textarea id={"b-" + name} name={name} rows={props.rows} maxLength="1500" value={plan[name]} onChange={(e) => set({ [name]: e.target.value })} className="field-ink resize-none" />
-        : <input id={"b-" + name} name={name} type={props.type || "text"} autoComplete={props.auto} required value={plan[name]} onChange={(e) => set({ [name]: e.target.value })} aria-invalid={Boolean(errors[name])} aria-describedby={errors[name] ? "be-" + name : undefined} className="field-ink" />}
+        : <input id={"b-" + name} name={name} type={props.type || "text"} dir={props.type && "ltr"} autoComplete={props.auto} required value={plan[name]} onChange={(e) => set({ [name]: e.target.value })} aria-invalid={Boolean(errors[name])} aria-describedby={errors[name] ? "be-" + name : undefined} className="field-ink rtl:text-right" />}
       {errors[name] && <p id={"be-" + name} className="mt-1.5 text-sm font-semibold text-clay">{errors[name]}</p>}
     </div>
   );
@@ -214,6 +223,8 @@ export function YouStep({ plan, set, quote, errors, terms, setTerms, copy }) {
           <p role="status" className="mt-1.5 text-sm font-semibold">{plan.promo && (quote?.promoError ? y.promoBad : quote?.promo && y.promoOk)}</p>
         </div>
       )}
+
+      {children}
 
       <label className="mt-9 flex max-w-2xl cursor-pointer items-start gap-3">
         <input type="checkbox" name="terms" checked={terms} onChange={(e) => setTerms(e.target.checked)} aria-invalid={Boolean(errors.terms)} className="mt-1 h-5 w-5 shrink-0 accent-ink" />

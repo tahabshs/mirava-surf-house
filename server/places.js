@@ -1,7 +1,7 @@
 // The numbered beds and rooms behind each room type: who sleeps where, and what has to be cleaned.
 import { fail, text } from "./bookings.js";
 import { all, get, insert, now, run, settings, transaction, update } from "./db.js";
-import { todayInMorocco } from "../shared/stay.js";
+import { todayHere } from "../shared/stay.js";
 
 const isTest = () => (settings().mode === "live" ? 0 : 1);
 
@@ -51,7 +51,7 @@ export function changePlace(id, input, author) {
 
 /** Everything housekeeping needs on one screen. */
 export function board() {
-  const today = todayInMorocco();
+  const today = todayHere();
   const here = guestsInPlaces();
   const arriving = Object.fromEntries(all("SELECT room_id, SUM(units) n FROM bookings WHERE status='CONFIRMED' AND test=? AND arrival<=? AND departure>? GROUP BY room_id", isTest(), today, today).map((x) => [x.room_id, x.n]));
   const closed = Object.fromEntries(all("SELECT room_id, SUM(units) n FROM blocks WHERE feed_id IS NULL AND start<=? AND end>? GROUP BY room_id", today, today).map((x) => [x.room_id, x.n]));

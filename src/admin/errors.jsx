@@ -16,6 +16,7 @@ const ERRORS = {
   past: ["This date has passed.", "Cette date est passée."], too_early: ["Not before the arrival date. Change the dates first.", "Pas avant la date d’arrivée. Changez d’abord les dates."], extras: ["Check the activities and their days.", "Vérifiez les activités et leurs jours."],
   check_channel: ["Airbnb or Booking also shows a stay on these nights. Check there, then confirm.", "Airbnb ou Booking indique aussi un séjour à ces dates. Vérifiez chez eux, puis confirmez."],
   price_changed: ["The price or the booking has just changed. Check it again.", "Le prix ou la réservation vient de changer. Vérifiez à nouveau."], not_found: ["This no longer exists.", "Cela n’existe plus."],
+  currency_locked: ["The currency cannot change any more: real bookings exist in the current one.", "La monnaie ne peut plus changer : de vraies réservations existent dans l’actuelle."],
   not_ready: ["Finish the list first.", "Terminez d’abord la liste."], amount: ["Check the amount.", "Vérifiez le montant."], image: ["This file could not be read as a photo.", "Ce fichier n’a pas pu être lu comme une photo."],
   places: ["One of these beds or rooms was just taken. Choose again.", "Un de ces lits ou chambres vient d’être pris. Choisissez à nouveau."], period: ["Choose a period of three years at most.", "Choisissez une période de trois ans au maximum."],
   guest_expected: ["This guest has a request, a stay to come or is in the house. Erase their details afterwards.", "Ce client a une demande, un séjour à venir ou est sur place. Effacez ses données après."], refund_open: ["A refund to this guest is still to be made.", "Un remboursement est encore dû à ce client."],
@@ -25,6 +26,7 @@ const ERRORS = {
 /** Why a calendar could not be read, as stored by the server. */
 const CALENDAR = {
   bad_link: ["This link cannot be used. It must start with https:// and hold no password", "Lien inutilisable. Il doit commencer par https:// et ne contenir aucun mot de passe"], private_address: ["This link points inside a private network", "Ce lien mène vers un réseau privé"],
+  calendar_repeats: ["This calendar holds repeating events, which the site cannot read. Enter them there one by one", "Ce calendrier contient des événements répétés, que le site ne sait pas lire. Saisissez-les là-bas un par un"],
   too_large: ["This calendar is too large", "Ce calendrier est trop volumineux"], timeout: ["The platform did not answer in time", "La plateforme n’a pas répondu à temps"], unreachable: ["The platform could not be reached", "La plateforme est injoignable"],
   redirects: ["This link redirects too many times", "Ce lien redirige trop de fois"], not_calendar: ["This link does not lead to a calendar", "Ce lien ne mène pas à un calendrier"], http_404: ["This link no longer exists. Copy it again from the platform", "Ce lien n’existe plus. Copiez-le à nouveau depuis la plateforme"],
 };

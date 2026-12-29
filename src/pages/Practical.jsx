@@ -1,8 +1,9 @@
 import { ArrowUpRight, Plus } from "lucide-react";
 import { useT } from "../i18n/index.jsx";
 import { fill } from "../i18n/usePages.js";
-import { hasWhatsApp, mapsEmbed, mapsLink, SITE, waLink } from "../config/site.js";
+import { hasWhatsApp, mapsLink, SITE, waLink } from "../config/site.js";
 import { site } from "../lib/site.js";
+import HouseMap from "../components/HouseMap.jsx";
 import { Link } from "../router.jsx";
 import ContactForm from "../components/ContactForm.jsx";
 import { EmailForm, useEmailForm } from "../components/EmailForm.jsx";
@@ -57,7 +58,7 @@ export function Info({ copy }) {
     <>
       <div className="gutter pb-12 pt-14 md:pt-20"><Lines as="h1" lines={i.h} className="h-xl" /></div>
       <section className="grid lg:grid-cols-2">
-        <iframe title={t.loc.addr} src={mapsEmbed} loading="lazy" referrerPolicy="no-referrer-when-downgrade" className="h-[360px] w-full border-0 bg-glass/20 lg:h-full lg:min-h-[560px]" />
+        <HouseMap className="h-[360px] w-full lg:h-full lg:min-h-[560px]" />
         <div className="gutter bg-petrol py-14 text-foam md:py-20">
           <h2 className="display h-lg">{i.way}</h2>
           <dl className="mt-8 space-y-7">{i.ways.map(([name, text]) => <div key={name}><dt className="text-xl font-semibold text-sun">{name}</dt><dd className="mt-1 max-w-md text-lg">{text}</dd></div>)}</dl>

@@ -57,6 +57,18 @@ test("no bed is sold twice, and leaving day is free for the next guest", () => {
   assert.equal(quote(ask({ ...at, guests: 4 })).units, 4);
 });
 
+test("a request sent again because the answer got lost is one request", async () => {
+  const body = ask({ arrival: day(300), departure: day(304), attempt: "a1b2c3d4e5f6a7b8c9d0e1f2" });
+  const count = () => get("SELECT COUNT(*) n FROM bookings WHERE arrival=?", day(300)).n;
+  const answers = await Promise.all([1, 2].map(async () => (await post("/api/bookings", body)).json()));
+  assert.deepEqual([answers[0].ref, answers[0].key], [answers[1].ref, answers[1].key]);
+  assert.equal(count(), 1);
+  assert.equal(get("SELECT COUNT(*) n FROM outbox WHERE booking_id=(SELECT id FROM bookings WHERE ref=?)", answers[0].ref).n, 1); // the guest is written to once
+  await post("/api/bookings", { ...body, attempt: "short" }); // without a usable name it counts as a new one
+  assert.equal(count(), 2);
+  run("UPDATE bookings SET hold_until='2020-01-01' WHERE arrival=?", day(300));
+});
+
 test("an unanswered request gives its beds back", () => {
   const b = createBooking(ask({ arrival: day(80), departure: day(84), guests: 6 }));
   assert.throws(() => quote(ask({ arrival: day(80), departure: day(84) })), code("unavailable"));

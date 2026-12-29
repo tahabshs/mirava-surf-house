@@ -5,6 +5,8 @@ import { goTo, go, useScrollLock } from "../lib/motion.js";
 import { navigate, useLink } from "../router.jsx";
 import { pathTo } from "../../shared/pages.js";
 import { clamp } from "../lib/math.js";
+import { site, words } from "../lib/site.js";
+import { Logo } from "./Logo.jsx";
 import { Button } from "./ui.jsx";
 
 const IDS = ["surf", "boards", "stay", "experiences", "gallery", "contact"];
@@ -14,9 +16,11 @@ export const MORE = ["rooms", "surf", "experiences", "food", "beauty", "rooftop"
 export function LangSwitch({ className = "" }) {
   const { lang, setLang } = useT();
   const names = { en: "English", fr: "Français", ar: "العربية" };
+  const { languages } = site.property;
+  if (languages.length < 2) return null;
   return (
     <div className={`flex items-center text-sm ${className}`} role="group" aria-label="Language">
-      {Object.keys(names).map((l) => (
+      {languages.map((l) => (
         <button key={l} type="button" onClick={() => setLang(l)} aria-pressed={lang === l} aria-label={names[l]} lang={l}
           className={`grid h-10 min-w-9 place-items-center px-1.5 transition-colors ${lang === l ? "font-bold text-sun" : "text-foam/75 hover:text-foam"}`}>
           {l === "ar" ? "عربي" : l.toUpperCase()}
@@ -102,9 +106,9 @@ export default function Nav({ page = "" }) {
     <>
       <header className={`fixed inset-x-0 top-0 z-50 transition-colors duration-500 ${solid || open || page ? "bg-ink" : ""}`}>
         <nav aria-label="Main" className="gutter flex h-[72px] items-center justify-between gap-6">
-          <a href="#home" onClick={open ? fromMenu("home") : go("home")} aria-label="Mirava Surfhouse" className="flex items-center gap-3">
-            <img src="/assets/mark.webp" alt="" width="580" height="328" className="h-9 w-auto" />
-            <img src="/assets/word.webp" alt="" width="900" height="186" className="hidden h-7 w-auto sm:block" />
+          <a href="#home" onClick={open ? fromMenu("home") : go("home")} aria-label={words(lang).houseFull} className="flex items-center gap-3">
+            {site.property.logoMark && <Logo kind="mark" className="h-9 w-auto" />}
+            <Logo className={`h-7 w-auto text-2xl ${site.property.logoMark ? "max-sm:hidden" : ""}`} />
           </a>
           <ul className="hidden items-center gap-7 lg:flex">
             {IDS.map((id) => (

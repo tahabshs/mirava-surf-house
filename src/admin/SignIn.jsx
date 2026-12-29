@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Btn, inputClass } from "./kit.jsx";
+import { Logo } from "../components/Logo.jsx";
 import { explain } from "./errors.jsx";
 
 /** Screens shown before the back office opens. They stand alone: no session exists yet. */
@@ -7,7 +8,7 @@ function Card({ title, intro, children, onSubmit }) {
   return (
     <form onSubmit={onSubmit} className="grid min-h-screen place-items-center bg-foam p-6 text-ink">
       <div className="w-full max-w-sm rounded bg-white p-8">
-        <img src="/assets/mark.webp" alt="Mirava" className="h-10 w-auto" />
+        <Logo kind="mark" className="h-10 w-auto text-2xl" />
         <h1 className="mt-5 text-2xl font-bold">{title}</h1>
         {intro && <p className="mt-2 text-ink/85">{intro}</p>}
         {children}

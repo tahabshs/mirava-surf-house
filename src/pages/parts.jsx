@@ -10,13 +10,13 @@ export const useLocal = () => {
   return (v) => v?.[lang] || v?.fr || v?.en || "";
 };
 
-/** Dirhams first, as Moroccan law asks; euros as a hint. */
+/** The house's own currency first; euros as a hint, when a rate is set. */
 export function Money({ value, className = "", euro = true }) {
   const { lang } = useT();
   return (
     <span className={className}>
       <bdi>{formatMoney(value, lang)}</bdi>
-      {euro && <> <small className="whitespace-nowrap text-[.72em] font-normal opacity-80"><bdi>≈ {formatEuro(value, site.rules.euroRate, lang)}</bdi></small></>}
+      {euro && site.rules.euroRate > 0 && <> <small className="whitespace-nowrap text-[.72em] font-normal opacity-80"><bdi>≈ {formatEuro(value, site.rules.euroRate, lang)}</bdi></small></>}
     </span>
   );
 }

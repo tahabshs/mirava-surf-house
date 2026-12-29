@@ -9,6 +9,7 @@ import { clamp, lerp, smooth, span } from "../lib/math.js";
 import { createBoard } from "./board.js";
 import { createWater } from "./water.js";
 import { poseAt, resolveJourney } from "./journey.js";
+import { site } from "../lib/site.js";
 
 const FOV = 26;
 const CAM_Z = 10;
@@ -44,7 +45,7 @@ const loadImage = (src) =>
   });
 
 export async function createStage({ canvas, video, onReady, onLost }) {
-  const mark = await loadImage("/assets/mark.webp");
+  const mark = site.property.logoMark ? await loadImage(site.property.logoMark) : null;
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "high-performance" });
   renderer.autoClear = false;
   renderer.setClearColor(0x000000, 0);

@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { useT } from "../i18n/index.jsx";
 import { useImmersive, useScrollLock } from "../lib/motion.js";
+import { Logo } from "./Logo.jsx";
 
-const SEEN = "mirava-intro";
+const SEEN = "house-intro";
 const seen = () => { try { return sessionStorage.getItem(SEEN); } catch { return null; } };
 
 /** Short curtain, once per visit: the logo surfaces, then the tide goes out. */
@@ -36,7 +37,7 @@ export default function Intro({ onDone }) {
   if (gone) return null;
   return (
     <div ref={root} className="fixed inset-0 z-[100] grid place-items-center bg-ink">
-      <img data-mark src="/assets/mark.webp" alt="Mirava Surfhouse" width="580" height="328" className="w-[58vw] max-w-[340px]" />
+      <div data-mark><Logo kind="mark" className="w-[58vw] max-w-[340px] text-center text-5xl text-foam" /></div>
       <button type="button" onClick={() => tl.current?.timeScale(6)} className="absolute bottom-6 end-6 px-3 py-2 text-sm text-foam/80 hover:text-foam">{t.skip}</button>
     </div>
   );

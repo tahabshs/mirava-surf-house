@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { fail, SOLD, text } from "./bookings.js";
 import { all, get, insert, now, run, settings, transaction, update } from "./db.js";
 import { logActivity } from "./history.js";
-import { addDays, todayInMorocco } from "../shared/stay.js";
+import { addDays, todayHere } from "../shared/stay.js";
 
 const isTest = () => (settings().mode === "live" ? 0 : 1);
 export const PAGE = 25;
@@ -70,7 +70,7 @@ export function eraseGuest(id, author) {
   transaction(() => {
     const g = get("SELECT * FROM guests WHERE id=?", Number(id) || 0) || fail("not_found", 404);
     const bookings = all("SELECT * FROM stays WHERE guest_id=?", g.id);
-    if (bookings.some((b) => ["REQUESTED", "CHECKED_IN"].includes(b.status) || (b.status === "CONFIRMED" && b.departure >= todayInMorocco()))) fail("guest_expected", 409);
+    if (bookings.some((b) => ["REQUESTED", "CHECKED_IN"].includes(b.status) || (b.status === "CONFIRMED" && b.departure >= todayHere()))) fail("guest_expected", 409);
     if (bookings.some((b) => b.refund_due > 0)) fail("refund_open", 409);
     const blank = { name: "Client effacé", email: "", phone: "" };
     for (const b of bookings) {
@@ -90,9 +90,9 @@ export function eraseGuest(id, author) {
 export function purgeGuests() {
   const years = settings().guestYears;
   if (!years) return;
-  const limit = addDays(todayInMorocco(), -Math.round(years * 365.25));
+  const limit = addDays(todayHere(), -Math.round(years * 365.25));
   run("DELETE FROM messages WHERE created<?", limit);
   for (const g of all("SELECT g.id FROM guests g JOIN bookings b ON b.guest_id=g.id WHERE g.name<>'Client effacé' GROUP BY g.id HAVING MAX(b.departure)<?", limit)) {
-    try { eraseGuest(g.id, "Mirava"); } catch (error) { if (!error.code) throw error; } // a refund still to make keeps the person
+    try { eraseGuest(g.id, "Site"); } catch (error) { if (!error.code) throw error; } // a refund still to make keeps the person
   }
 }

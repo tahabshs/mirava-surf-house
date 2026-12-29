@@ -2,8 +2,9 @@ import { useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useT } from "../i18n/index.jsx";
 import { fill } from "../i18n/usePages.js";
-import { formatDate, formatMetres, formatNumber } from "../lib/format.js";
-import { addDays, nightsBetween, todayInMorocco } from "../../shared/stay.js";
+import { comma, formatDate, formatMetres, formatNumber } from "../lib/format.js";
+import { addDays, nightsBetween, todayHere } from "../../shared/stay.js";
+import { Link } from "../router.jsx";
 import { minNights, wavePath } from "./plan.js";
 
 const monthStart = (d) => d.slice(0, 8) + "01";
@@ -15,7 +16,7 @@ const AHEAD = 12; // months that can be booked
 export default function TideCalendar({ plan, set, read, waves, copy }) {
   const { lang } = useT();
   const c = copy.dates;
-  const today = todayInMorocco();
+  const today = todayHere();
   const first = monthStart(today);
   const [month, setMonth] = useState(monthStart(plan.arrival || today));
   const [hover, setHover] = useState("");
@@ -53,6 +54,12 @@ export default function TideCalendar({ plan, set, read, waves, copy }) {
     requestAnimationFrame(() => box.current?.querySelector(`[data-day="${next}"]`)?.focus());
   };
 
+  /** First day in a range on which this party can arrive. */
+  const freeBetween = (from, to) => { for (let d = from; d < to; d = addDays(d, 1)) if (read.canArrive(d)) return d; return ""; };
+  const shownUntil = shift(month, 2);
+  const nothing = !arrival && !freeBetween(month < today ? today : month, shownUntil);
+  const nextFree = nothing && freeBetween(shownUntil, shift(first, AHEAD));
+
   const cell = (d) => {
     const s = state(d);
     const inside = arrival && d >= arrival && end && d <= end;
@@ -61,7 +68,7 @@ export default function TideCalendar({ plan, set, read, waves, copy }) {
     const wave = waves?.[d];
     const price = s === "arrive" || s === "leave" ? read.priceFrom(d) : Infinity;
     const note = { full: c.full, short: fill(c.tooShort, { n: min }) }[s];
-    const label = [formatDate(d, lang, { weekday: "long", day: "numeric", month: "long" }), d === arrival && c.arrival, d === departure && c.departure, wave !== undefined && fill(c.waves, { h: formatMetres(wave, lang) }), note].filter(Boolean).join(", ");
+    const label = [formatDate(d, lang, { weekday: "long", day: "numeric", month: "long" }), d === arrival && c.arrival, d === departure && c.departure, wave !== undefined && fill(c.waves, { h: formatMetres(wave, lang) }), note].filter(Boolean).join(comma(lang));
     return (
       <button key={d} type="button" data-day={d} tabIndex={d === cursor ? 0 : -1} aria-label={label} aria-pressed={Boolean(lit)} aria-disabled={["past", "full", "short"].includes(s)}
         onClick={() => { setCursor(d); pick(d); }} onPointerEnter={() => choosing && setHover(s === "leave" ? d : "")} onFocus={() => setCursor(d)}
@@ -98,13 +105,20 @@ export default function TideCalendar({ plan, set, read, waves, copy }) {
     <div>
       <div className="mb-5 flex items-center justify-between gap-4">
         <p role="status" className="text-lg font-semibold">
-          {!arrival ? c.pickArrival : !departure ? c.pickDeparture : `${formatDate(arrival, lang)} – ${formatDate(departure, lang)}, ${fill(c.chosen, { n: nightsBetween(arrival, departure) })}`}
+          {!arrival ? c.pickArrival : !departure ? c.pickDeparture : `${formatDate(arrival, lang)} – ${formatDate(departure, lang)}${comma(lang)}${fill(c.chosen, { n: nightsBetween(arrival, departure) })}`}
         </p>
         <div className="flex gap-2">
           <button type="button" className={arrow} aria-label={c.prev} disabled={month <= first} onClick={() => setMonth(shift(month, -1))}><ChevronLeft className="rtl:rotate-180" /></button>
           <button type="button" className={arrow} aria-label={c.nextMonth} disabled={month >= shift(first, AHEAD - 1)} onClick={() => setMonth(shift(month, 1))}><ChevronRight className="rtl:rotate-180" /></button>
         </div>
       </div>
+      {nothing && (
+        <p role="status" className="mb-6 bg-ink px-5 py-4 text-lg text-foam">
+          {nextFree
+            ? <>{c.noneHere} <button type="button" onClick={() => { setMonth(monthStart(nextFree)); setCursor(nextFree); }} className="link font-semibold text-sun">{fill(c.goFree, { date: formatDate(nextFree, lang, { day: "numeric", month: "long" }) })}</button></>
+            : <>{month > first ? c.noneHere : c.noneYear} <Link to="info" className="link font-semibold text-sun">{copy.ask}</Link></>}
+        </p>
+      )}
       <div ref={box} onKeyDown={keys} onPointerLeave={() => setHover("")} className="grid gap-10 xl:grid-cols-2">
         {table(month)}
         {month < shift(first, AHEAD - 1) && table(shift(month, 1))}

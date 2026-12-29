@@ -11,7 +11,7 @@ export default function ContactForm() {
       { name: "subject", label: f.subject },
       { name: "message", label: f.message, rows: 3 },
     ],
-    subject: (v) => `Mirava website: ${v.subject.trim()}`,
+    subject: (v) => `Message du site : ${v.subject.trim()}`,
   });
   return <EmailForm form={form} />;
 }

@@ -6,23 +6,24 @@ import { parsePath, pathTo } from "../../shared/pages.js";
 const Ctx = createContext(null);
 export const useT = () => useContext(Ctx);
 
-/** The address decides. Without a language in it: saved choice, then the browser's, then English. */
+const { languages } = site.property;
+const langInPath = () => { const { lang } = parsePath(window.location.pathname); return languages.includes(lang) ? lang : null; };
+/** The address decides. Without a language in it: saved choice, then the browser's, then the main one of the house. */
 function initialLang() {
-  const fromPath = parsePath(window.location.pathname).lang;
-  if (fromPath) return fromPath;
+  if (langInPath()) return langInPath();
   try {
     const saved = localStorage.getItem("lang");
-    if (content[saved]) return saved;
+    if (languages.includes(saved)) return saved;
   } catch { /* storage unavailable */ }
   const browser = (navigator.language || "en").slice(0, 2);
-  return content[browser] ? browser : "en";
+  return languages.includes(browser) ? browser : languages[0];
 }
 
 export function LangProvider({ children }) {
   const [lang, setState] = useState(() => {
     const first = initialLang();
-    const { lang: inPath, page } = parsePath(window.location.pathname);
-    if (!inPath && page !== "admin") history.replaceState(null, "", pathTo(first, page ?? window.location.pathname.slice(1)) + window.location.search + window.location.hash);
+    const { page } = parsePath(window.location.pathname);
+    if (!langInPath() && page !== "admin") history.replaceState(null, "", pathTo(first, page ?? window.location.pathname.slice(1)) + window.location.search + window.location.hash);
     return first;
   });
   // layout effect: direction must be right before scroll scenes measure the page
@@ -33,13 +34,13 @@ export function LangProvider({ children }) {
   }, [lang]);
   // Back and forward may land on another language.
   useLayoutEffect(() => {
-    const on = () => setState((old) => parsePath(window.location.pathname).lang || old);
+    const on = () => setState((old) => langInPath() || old);
     window.addEventListener("popstate", on);
     return () => window.removeEventListener("popstate", on);
   }, []);
   const value = useMemo(() => ({
     lang,
-    t: withTexts(content[lang], site.texts[lang]),
+    t: withTexts(content[lang], lang),
     /** Same page, other language. */
     setLang: (l) => {
       const { page } = parsePath(window.location.pathname);

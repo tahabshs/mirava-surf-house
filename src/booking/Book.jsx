@@ -7,10 +7,10 @@ import { useSurfReport } from "../lib/marine.js";
 import { api, site } from "../lib/site.js";
 import { Link, navigate } from "../router.jsx";
 import { pathTo } from "../../shared/pages.js";
-import { addDays, todayInMorocco } from "../../shared/stay.js";
+import { addDays, todayHere } from "../../shared/stay.js";
 import BoardSvg from "../components/BoardSvg.jsx";
 import { Button } from "../components/ui.jsx";
-import { forgetPlan, loadPlan, nightsOf, reader, savePlan, toRequest } from "./plan.js";
+import { attemptFor, forgetPlan, loadPlan, nightsOf, reader, savePlan, toRequest } from "./plan.js";
 import { BedStep, DatesStep, DaysStep, YouStep } from "./steps.jsx";
 import Ticket from "./Ticket.jsx";
 
@@ -49,12 +49,14 @@ const stepInUrl = () => Math.min(3, Math.max(0, Number(new URLSearchParams(windo
 
 function Flow({ copy: all }) {
   const { lang, t } = useT();
-  const copy = useMemo(() => ({ ...all.book, retry: t.report.retry }), [all, t]);
+  const copy = useMemo(() => ({ ...all.book, retry: t.report.retry, ask: all.common.ask }), [all, t]);
   const [plan, setPlan] = useState(loadPlan);
   const [step, setStep] = useState(0);
   const [table, setTable] = useState({ status: "loading" });
   const [quote, setQuote] = useState(null);
   const [problem, setProblem] = useState("");
+  const [noPrice, setNoPrice] = useState(false); // the price could not be fetched
+  const [tries, setTries] = useState(0);
   const [errors, setErrors] = useState({});
   const [terms, setTerms] = useState(false);
   const [sending, setSending] = useState(false);
@@ -66,10 +68,11 @@ function Flow({ copy: all }) {
   const set = useCallback((x) => { setPlan((p) => ({ ...p, ...x })); setErrors({}); setProblem(""); }, []);
   useEffect(() => savePlan(plan), [plan]);
 
+  // Loaded again after someone else took a place. What is already on screen stays until the answer comes.
   const loadTable = useCallback(() => {
-    setTable({ status: "loading" });
-    const from = todayInMorocco();
-    return api(`/availability?from=${from}&to=${addDays(from, 398)}`).then((data) => setTable({ status: "ready", data }), () => setTable({ status: "error" }));
+    setTable((old) => (old.data ? old : { status: "loading" }));
+    const from = todayHere();
+    return api(`/availability?from=${from}&to=${addDays(from, 398)}`).then((data) => setTable({ status: "ready", data }), () => setTable((old) => (old.data ? old : { status: "error" })));
   }, []);
   useEffect(() => { loadTable(); }, [loadTable]);
   const read = useMemo(() => reader(table.data, plan), [table, plan]);
@@ -82,6 +85,7 @@ function Flow({ copy: all }) {
   const explain = useCallback((error) => fill(copy.errors[error.code] || copy.errors.other, error.data || {}), [copy]);
   const request = JSON.stringify(toRequest(plan));
   useEffect(() => {
+    setNoPrice(false);
     if (!roomReady) { setQuote(null); return; }
     const stop = new AbortController();
     const timer = setTimeout(() => {
@@ -89,11 +93,12 @@ function Flow({ copy: all }) {
         if (stop.signal.aborted) return;
         setQuote(null);
         setProblem(explain(error));
-        if (error.code === "unavailable") loadTable();
+        setNoPrice(true);
+        if (["unavailable", "room"].includes(error.code)) loadTable();
       });
     }, 120);
     return () => { clearTimeout(timer); stop.abort(); };
-  }, [request, roomReady, explain, loadTable]);
+  }, [request, roomReady, tries, explain, loadTable]);
 
   const show = useCallback((i) => {
     setStep(i);
@@ -104,6 +109,7 @@ function Flow({ copy: all }) {
   const go = useCallback((i) => {
     if (i === step) return;
     history.pushState(null, "", `${window.location.pathname}?step=${i}`);
+    setProblem("");
     show(i);
   }, [step, show]);
   // Browser back and forward move between steps; a reload returns to the step in the address.
@@ -136,20 +142,34 @@ function Flow({ copy: all }) {
     setSending(true);
     setProblem("");
     try {
-      const { ref, key } = await api("/bookings", { body: { ...toRequest(plan), name: plan.name, email: plan.email, phone: plan.phone, notes: plan.notes, terms, lang, expected: quote.total, website: form.current.elements.website.value } });
+      const body = { ...toRequest(plan), name: plan.name, email: plan.email, phone: plan.phone, notes: plan.notes, terms, lang, expected: quote.total, website: form.current.elements.website.value };
+      const { ref, key } = await api("/bookings", { body: { ...body, attempt: attemptFor(body) } });
       forgetPlan();
       navigate(`${pathTo(lang, "booking")}?ref=${ref}&key=${key}`, { replace: true });
     } catch (error) {
       setSending(false);
       if (copy.errors[error.code] && ["name", "email", "phone", "terms"].includes(error.code)) setErrors({ [error.code]: copy.errors[error.code] });
       else setProblem(explain(error));
-      if (error.code === "unavailable") loadTable();
+      if (["unavailable", "room"].includes(error.code)) loadTable();
       if (error.code === "price_changed") api("/quote", { body: toRequest(plan) }).then(setQuote, () => {});
     }
   };
-  const next = (e) => { e.preventDefault(); if (step < 3) { if (step < reach) go(step + 1); } else if (!sending && quote) submit(); };
+  /** Says what is still missing, and goes to the place where it can be chosen. */
+  const point = (text, target) => {
+    setProblem(text);
+    const el = form.current.querySelector(target);
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: "center" });
+  };
+  const next = (e) => {
+    e.preventDefault();
+    if (step === 3) submit();
+    else if (step < reach) go(step + 1);
+    else if (step === 0) point(plan.arrival ? copy.dates.pickDeparture : copy.dates.pickArrival, '[data-day][tabindex="0"]');
+    else point(copy.errors.room, ".door-card:enabled");
+  };
 
-  const waiting = step === 3 ? !quote || sending : step >= reach;
+  const waiting = step === 3 ? !quote || sending : table.status !== "ready";
   const empty = datesReady && !Object.values(plan.days).some((d) => Object.keys(d).length);
   const props = { plan, set, read, copy };
   const ticket = (
@@ -163,27 +183,27 @@ function Flow({ copy: all }) {
         <div key={step} className="step-in min-w-0">
           <h2 ref={heading} tabIndex={-1} className="display h-lg max-w-[14em] outline-none">{[copy.dates.h, copy.bed.h, copy.days.h, copy.you.h][step]}</h2>
           <div className="mb-10 mt-4 max-w-xl text-lg">{[["off", "error"].includes(surf.status) ? copy.dates.calm : copy.dates.p, "", copy.days.p, ""][step]}</div>
-          {step === 0 && <DatesStep {...props} table={table} retry={loadTable} waves={waves} />}
-          {step === 1 && datesReady && <BedStep {...props} />}
+          {step === 0 && <DatesStep {...props} say={setProblem} table={table} retry={loadTable} waves={waves} />}
+          {step === 1 && datesReady && <BedStep {...props} back={() => go(0)} />}
           {step === 2 && roomReady && <DaysStep {...props} waves={waves} common={all.common} />}
-          {step === 3 && <YouStep {...props} quote={quote} errors={errors} terms={terms} setTerms={(v) => { setTerms(v); setErrors((x) => ({ ...x, terms: undefined })); }} />}
+          {step === 3 && <YouStep {...props} quote={quote} errors={errors} terms={terms} setTerms={(v) => { setTerms(v); setErrors((x) => ({ ...x, terms: undefined })); }}><div className="mt-10 max-w-md lg:hidden">{ticket}</div></YouStep>}
         </div>
         <aside className="hidden lg:block"><div className="sticky top-28">{ticket}</div></aside>
       </div>
       <div className="sticky bottom-0 z-30 bg-petrol text-foam">
         {details && <div id="stay-details" className="max-h-[60svh] overflow-y-auto border-b border-foam/25 lg:hidden">{ticket}</div>}
-        <p role="alert" className={problem ? "gutter bg-ember py-2.5 font-semibold text-ink" : "sr-only"}>{problem}</p>
+        <p role="alert" className={problem ? "gutter bg-ember py-2.5 font-semibold text-ink" : "sr-only"}>{problem}{problem && noPrice && roomReady && <> <button type="button" className="link" onClick={() => { setProblem(""); setTries(tries + 1); }}>{copy.retry}</button></>}</p>
         <div className="gutter flex min-h-[76px] items-center justify-between gap-4 py-3 pb-[max(.75rem,env(safe-area-inset-bottom))]">
           <div className="flex items-center gap-5">
             {step > 0 && <button type="button" onClick={() => go(step - 1)} className="flex items-center gap-2 py-2 font-semibold"><ArrowLeft size={18} className="rtl:rotate-180" /><span className="max-sm:sr-only">{copy.back}</span></button>}
-            {quote && roomReady ? (
+            {quote && roomReady && (step === 3 ? <bdi className="display whitespace-nowrap text-xl max-sm:hidden">{formatMoney(quote.total, lang)}</bdi> : (
               <button type="button" onClick={() => setDetails(!details)} aria-expanded={details} aria-controls="stay-details" className="text-start lg:pointer-events-none">
                 <bdi className="display block text-xl">{formatMoney(quote.total, lang)}</bdi><span className="text-xs underline lg:hidden">{details ? copy.sum.hide : copy.sum.see}</span>
               </button>
-            ) : null}
+            ))}
           </div>
           <Button as="button" type="submit" disabled={waiting} className="!px-6 !py-3.5 disabled:opacity-45">
-            {step === 3 ? copy.you.submitRequest : step === 2 && empty ? <><span className="sm:hidden">{copy.next}</span><span className="max-sm:hidden">{copy.days.skip}</span></> : copy.next}<ArrowRight size={18} className="shrink-0 rtl:rotate-180" />
+            {step === 3 ? (sending ? copy.you.sending : copy.you.submitRequest) : step === 2 && empty ? <><span className="sm:hidden">{copy.next}</span><span className="max-sm:hidden">{copy.days.skip}</span></> : copy.next}<ArrowRight size={18} className="shrink-0 rtl:rotate-180" />
           </Button>
         </div>
       </div>

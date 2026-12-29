@@ -1,25 +1,27 @@
 // Calendar links (iCal) with Airbnb and Booking.com: we read theirs, they read ours.
 import { randomBytes } from "node:crypto";
 import { all, get, insert, now, run, transaction } from "./db.js";
-import { freeUnits, takenByNight } from "./bookings.js";
+import { fail, freeUnits, takenByNight } from "./bookings.js";
 import { readOutside } from "./outside.js";
-import { addDays, eachNight, isDate, todayInMorocco } from "../shared/stay.js";
+import { domain, words } from "./property.js";
+import { addDays, dateHere, eachNight, isDate, todayHere } from "../shared/stay.js";
 
+const written = (s) => s.replace(/[\\;,]/g, "\\$&").replace(/\s+/g, " ");
 const compact = (d) => d.replaceAll("-", "");
 const calendar = (events) =>
-  ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Mirava Surfhouse//Booking//EN", "CALSCALE:GREGORIAN", ...events.flatMap((e) => [
+  ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Surf house booking//EN", "CALSCALE:GREGORIAN", ...events.flatMap((e) => [
     "BEGIN:VEVENT", `UID:${e.uid}`, `DTSTAMP:${now().replace(/[-:]|\.\d+/g, "")}`, `DTSTART;VALUE=DATE:${compact(e.start)}`, `DTEND;VALUE=DATE:${compact(e.end)}`,
     `SUMMARY:${e.summary}`, ...(e.location ? [`LOCATION:${e.location}`] : []), "END:VEVENT"]), "END:VCALENDAR", ""].join("\r\n");
 
 export const newToken = () => randomBytes(16).toString("hex");
-export const stayCalendar = (b) => calendar([{ uid: `${b.ref}@mirava`, start: b.arrival, end: b.departure, summary: `Mirava Surfhouse (${b.ref})`, location: "Tisaliouine\\, Tamraght\\, Agadir" }]);
+export const stayCalendar = (b) => calendar([{ uid: `${b.ref}@${domain}`, start: b.arrival, end: b.departure, summary: written(`${words(b.lang).houseFull} (${b.ref})`), location: written(words(b.lang).addressLine) }]);
 
 /** Nights when the room is full, for one channel. That channel's own bookings are left out so they never echo back. */
 export function exportFeed(token) {
   const feed = get("SELECT * FROM feeds WHERE token=?", token);
   if (!feed) return null;
   const room = get("SELECT * FROM rooms WHERE id=?", feed.room_id);
-  const from = todayInMorocco();
+  const from = todayHere();
   const to = addDays(from, 540);
   const taken = takenByNight(room.id, from, to, { exceptFeed: feed.id, echoes: false });
   const events = [];
@@ -27,11 +29,16 @@ export function exportFeed(token) {
     if (room.active && room.units > (taken[d] || 0)) continue;
     const last = events.at(-1);
     if (last?.end === d) last.end = addDays(d, 1);
-    else events.push({ start: d, end: addDays(d, 1), uid: `full-${room.id}-${d}@mirava`, summary: "Not available" });
+    else events.push({ start: d, end: addDays(d, 1), uid: `full-${room.id}-${d}@${domain}`, summary: "Not available" });
   }
   return calendar(events);
 }
 
+/** The day a calendar value falls on at the house: "20270104", or "20270104T233000Z" in universal time. A time without Z is already local. */
+function dayOf(value) {
+  const [, y, m, d, h, min, utc] = value?.match(/^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)\d\d(Z?))?/) || [];
+  return utc ? dateHere(new Date(Date.UTC(y, m - 1, d, h, min))) : y && `${y}-${m}-${d}`;
+}
 export function parseCalendar(source) {
   if (!/BEGIN:VCALENDAR/i.test(source)) throw Object.assign(new Error("The link did not return a calendar"), { code: "not_calendar" });
   const lines = source.replace(/\r?\n[ \t]/g, "").split(/\r?\n/);
@@ -41,15 +48,17 @@ export function parseCalendar(source) {
     if (/^BEGIN:VEVENT/i.test(line)) e = {};
     else if (/^END:VEVENT/i.test(line)) {
       if (isDate(e.start) && e.status !== "CANCELLED") {
+        // Leaving out the repetitions would sell nights that are taken. Refusing keeps the last known dates and tells the team.
+        if (e.repeats === "forever" || e.repeats >= todayHere()) fail("calendar_repeats");
         if (!isDate(e.end) || e.end <= e.start) e.end = addDays(e.start, 1);
         events.push({ uid: e.uid || `${e.start}-${e.end}`, start: e.start, end: e.end });
       }
       e = null;
     } else if (e) {
       const [, key, value] = line.match(/^([A-Z-]+)[^:]*:(.*)$/i) || [];
-      const day = value?.match(/^(\d{4})(\d\d)(\d\d)/);
-      if (/^DTSTART$/i.test(key) && day) e.start = day.slice(1, 4).join("-");
-      if (/^DTEND$/i.test(key) && day) e.end = day.slice(1, 4).join("-");
+      if (/^DTSTART$/i.test(key)) e.start = dayOf(value);
+      if (/^DTEND$/i.test(key)) e.end = dayOf(value);
+      if (/^RRULE$/i.test(key)) e.repeats = dayOf(value.match(/UNTIL=(\w+)/i)?.[1]) || "forever";
       if (/^UID$/i.test(key)) e.uid = value.trim().slice(0, 300);
       if (/^STATUS$/i.test(key)) e.status = value.trim().toUpperCase();
     }
@@ -67,7 +76,7 @@ const DAY_OLD = 864e5;
  */
 export function applyFeed(feed, events) {
   const room = get("SELECT * FROM rooms WHERE id=?", feed.room_id);
-  const today = todayInMorocco();
+  const today = todayHere();
   transaction(() => {
     const known = new Map(all("SELECT * FROM blocks WHERE feed_id=?", feed.id).map((b) => [`${b.uid}|${b.start}|${b.end}`, b]));
     for (const e of events.filter((x) => x.end > today)) {

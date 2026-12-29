@@ -3,7 +3,7 @@
 import { all, get, insert, now, settings, transaction } from "./db.js";
 import { byId, fail, text } from "./bookings.js";
 import { logEvent } from "./history.js";
-import { isDate, todayInMorocco } from "../shared/stay.js";
+import { isDate, todayHere } from "../shared/stay.js";
 
 const LARGEST = 10_000_000;
 export const paymentMethods = () => ["cash", "transfer", ...settings().paymentMethods];
@@ -13,9 +13,9 @@ const owed = (b) => (["CANCELLED", "REJECTED", "EXPIRED"].includes(b.status) ? 0
 
 function readLine(input) {
   const { amount, method } = input;
-  const paidOn = input.paidOn || todayInMorocco();
+  const paidOn = input.paidOn || todayHere();
   if (!Number.isInteger(amount) || amount < 1 || amount > LARGEST) fail("amount");
-  if (!isDate(paidOn) || paidOn > todayInMorocco()) fail("paid_on");
+  if (!isDate(paidOn) || paidOn > todayHere()) fail("paid_on");
   if (!paymentMethods().includes(method)) fail("method");
   return { amount, method, paid_on: paidOn, reference: text(input.reference, 120), note: text(input.note, 500) };
 }

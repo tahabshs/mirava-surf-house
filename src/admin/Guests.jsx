@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Box, Btn, call, Empty, Head, inputClass, mad, nameOf, Pager, shortDate, Status, useAdmin, useCan, useLoad, useSettled, useTr } from "./kit.jsx";
+import { Box, Btn, call, Empty, Head, inputClass, money, nameOf, Pager, shortDate, Status, useAdmin, useCan, useLoad, useSettled, useTr } from "./kit.jsx";
 
 const fullDate = (d, lang) => `${shortDate(d, lang)} ${d.slice(0, 4)}`;
 
@@ -35,7 +35,7 @@ function Card({ id, close, onChange }) {
       <h2 className="mb-1 mt-8 border-t border-ink/20 pt-5 text-lg font-bold">{tr("Bookings", "Réservations")} ({g.bookings.length})</h2>
       <ul className="divide-y divide-ink/10">{g.bookings.map((b) => (
         <li key={b.id}><button type="button" onClick={() => open("bookings", b.id)} className="flex w-full flex-wrap items-center gap-x-6 gap-y-1 py-3 text-start hover:underline">
-          <strong className="min-w-52">{shortDate(b.arrival, lang)} – {fullDate(b.departure, lang)}</strong><span className="min-w-40">{nameOf(rooms.find((r) => r.id === b.room_id)?.name, lang)} × {b.units}</span><Status value={b.status} /><span className="ms-auto">{mad(b.total)}</span>
+          <strong className="min-w-52">{shortDate(b.arrival, lang)} – {fullDate(b.departure, lang)}</strong><span className="min-w-40">{nameOf(rooms.find((r) => r.id === b.room_id)?.name, lang)} × {b.units}</span><Status value={b.status} /><span className="ms-auto">{money(b.total)}</span>
         </button></li>
       ))}</ul>
       {mayErase && <p className="mt-8 border-t border-ink/20 pt-5"><Btn tone="danger" onClick={erase}>{tr("Erase this guest’s details", "Effacer les données de ce client")}</Btn></p>}

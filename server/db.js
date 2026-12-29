@@ -1,4 +1,6 @@
 import { mkdirSync } from "node:fs";
+import { PROPERTY } from "../shared/property.js";
+import { setTimeZone } from "../shared/stay.js";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { env } from "./env.js";
@@ -68,13 +70,14 @@ export function transaction(work) {
 export const now = () => new Date().toISOString();
 
 export const DEFAULT_SETTINGS = {
+  ...PROPERTY,
   mode: "test", // "test": example data. "live": real bookings.
   minNights: 4,
   minNightsMoroccan: 2,
   depositPercent: 30, // what the house may ask for once a request is confirmed
   paymentMethods: [], // extra ways to be paid, next to cash and bank transfer
   paymentInfo: { en: "", fr: "", ar: "" }, // how to send the deposit, shown to confirmed guests only
-  euroRate: 10.8, // dirhams for one euro, indicative
+  euroRate: 10.8, // what one euro is worth, for the indicative amounts. 0: no amounts in euros
   policy: [{ days: 14, refund: 100 }, { days: 7, refund: 50 }, { days: 0, refund: 0 }],
   requestHours: 48, // how long a request holds the bed while the house answers
   idRetentionDays: 365,
@@ -94,8 +97,11 @@ export function settings() {
   const stored = Object.fromEntries(prepare("SELECT key, value FROM settings").all().map((r) => [r.key, JSON.parse(r.value)]));
   return { ...DEFAULT_SETTINGS, ...stored, company: { ...DEFAULT_SETTINGS.company, ...stored.company } };
 }
-export const saveSetting = (key, value) =>
+export function saveSetting(key, value) {
   run("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", key, JSON.stringify(value));
+  if (key === "timeZone") setTimeZone(value);
+}
+setTimeZone(settings().timeZone);
 
 if (!get("SELECT id FROM rooms LIMIT 1") && !get("SELECT key FROM settings WHERE key = 'seeded'")) {
   transaction(() => {

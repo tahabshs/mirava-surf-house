@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { Btn, Empty, Head, inputClass, mad, nameOf, Pager, PAYMENTS, PaymentStatus, shortDate, Status, STATUSES, useAdmin, useLoad, usePaymentName, useSettled, useStatusName, useTr } from "./kit.jsx";
+import { Btn, Empty, Head, inputClass, money, nameOf, Pager, PAYMENTS, PaymentStatus, shortDate, Status, STATUSES, useAdmin, useLoad, usePaymentName, useSettled, useStatusName, useTr } from "./kit.jsx";
 import Stay, { NewBooking } from "./Stay.jsx";
 
 const NO_FILTER = { q: "", status: "", payment: "", room: "", from: "", to: "" };
@@ -63,7 +63,7 @@ export default function Bookings({ focus }) {
               <tr key={b.id} className="border-t border-ink/10 first:border-0 hover:bg-sun/25">
                 <td className="py-3 ps-5"><button type="button" className="text-start font-semibold underline" onClick={() => show(b.id)}>{b.name}</button><span className="block font-mono text-xs">{b.ref}</span></td>
                 <td className="whitespace-nowrap px-3">{dates(b)}</td><td className="px-3">{room[b.room_id]} × {b.units}</td><td className="px-3"><Status value={b.status} /></td>
-                <td className="whitespace-nowrap px-3 text-end">{mad(b.total)}</td><td className="whitespace-nowrap pe-5 text-end">{b.balance > 0 ? mad(b.balance) : "–"}<span className="mt-1 block"><PaymentStatus value={b.payment_status} /></span></td>
+                <td className="whitespace-nowrap px-3 text-end">{money(b.total)}</td><td className="whitespace-nowrap pe-5 text-end">{b.balance > 0 ? money(b.balance) : "–"}<span className="mt-1 block"><PaymentStatus value={b.payment_status} /></span></td>
               </tr>
             ))}</tbody>
           </table></div>
@@ -76,7 +76,7 @@ export default function Bookings({ focus }) {
               <li key={b.id}><button type="button" onClick={() => show(b.id)} className="w-full px-4 py-3.5 text-start">
                 <span className="flex items-start justify-between gap-3"><strong>{b.name}</strong><Status value={b.status} /></span>
                 <span className="mt-1 block text-[15px]">{dates(b)}</span><span className="block text-sm text-ink/75">{room[b.room_id]} × {b.units}</span>
-                <span className="mt-1.5 flex items-center justify-between gap-3"><span>{mad(b.total)}</span><PaymentStatus value={b.payment_status} /></span>
+                <span className="mt-1.5 flex items-center justify-between gap-3"><span>{money(b.total)}</span><PaymentStatus value={b.payment_status} /></span>
               </button></li>
             ))}</ul>
           </div>

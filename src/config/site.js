@@ -1,14 +1,18 @@
 import { site } from "../lib/site.js";
 
-// Contact details come from the back office (Settings). These values are only used without the server.
+// Contact details come from the back office (Settings).
 export const SITE = {
   whatsappNumber: site.contact.whatsapp || "",
   instagramUrl: site.contact.instagram || "",
-  contactEmail: site.contact.email || import.meta.env.VITE_CONTACT_EMAIL || "",
+  facebookUrl: site.contact.facebook || "",
+  tiktokUrl: site.contact.tiktok || "",
+  contactEmail: site.contact.email || "",
   phone: site.contact.phone || "",
-  mapsQuery: "Tisaliouine, Tamraght, Aourir, Agadir, Morocco",
 };
-export const hasWhatsApp = Boolean(SITE.whatsappNumber)
-export const waLink = (msg) => `https://wa.me/${SITE.whatsappNumber}?text=${encodeURIComponent(msg)}`
-export const mapsLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(SITE.mapsQuery)}`
-export const mapsEmbed = `https://www.google.com/maps?q=${encodeURIComponent(SITE.mapsQuery)}&output=embed`
+export const hasWhatsApp = Boolean(SITE.whatsappNumber);
+export const waLink = (msg) => `https://wa.me/${SITE.whatsappNumber}?text=${encodeURIComponent(msg)}`;
+
+const { latitude, longitude, address } = site.property;
+const spot = encodeURIComponent(latitude !== null && longitude !== null ? `${latitude},${longitude}` : address.en);
+export const mapsLink = `https://www.google.com/maps/search/?api=1&query=${spot}`;
+export const mapsEmbed = `https://www.google.com/maps?q=${spot}&output=embed`;

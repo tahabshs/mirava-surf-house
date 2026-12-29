@@ -3,5 +3,5 @@ import path from "node:path";
 import { createApp, startJobs } from "./app.js";
 import { env } from "./env.js";
 
-createApp({ dist: path.resolve("dist") }).listen(env.port, () => console.log(`Mirava is running on http://localhost:${env.port}`));
+createApp({ dist: path.resolve("dist") }).listen(env.port, () => console.log(`The site is running on http://localhost:${env.port}`));
 startJobs();

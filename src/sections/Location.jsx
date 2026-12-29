@@ -2,8 +2,9 @@ import gsap from "gsap";
 import { MotionPathPlugin } from "gsap/MotionPathPlugin";
 import { ArrowUpRight } from "lucide-react";
 import { useT } from "../i18n/index.jsx";
-import { mapsEmbed, mapsLink } from "../config/site.js";
+import { mapsLink } from "../config/site.js";
 import { useScene } from "../lib/motion.js";
+import HouseMap from "../components/HouseMap.jsx";
 import { Button, Lines, Swash } from "../components/ui.jsx";
 
 gsap.registerPlugin(MotionPathPlugin);
@@ -44,7 +45,7 @@ export default function Location() {
             <address className="mt-5 not-italic">{l.addr}</address>
             <Button tone="ink" href={mapsLink} target="_blank" rel="noopener noreferrer" className="mt-8">{l.cta}<ArrowUpRight size={18} className="rtl:-scale-x-100" /></Button>
           </div>
-          <iframe title={l.addr} src={mapsEmbed} loading="lazy" referrerPolicy="no-referrer-when-downgrade" className="h-[380px] w-full border-0 bg-glass/20 lg:h-[460px]" />
+          <HouseMap className="h-[380px] w-full lg:h-[460px]" />
         </div>
       </div>
     </section>

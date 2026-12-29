@@ -28,7 +28,24 @@ Copy `.env.example` to `.env`; each line is explained there. Never commit `.env`
 | `SMTP_*` | nothing is e-mailed; messages and bookings still reach the back office. Required to go live |
 | `WAVE_API_KEY` | test mode uses the free Open-Meteo service (non-commercial use only); once the site is live, the forecast is hidden |
 
-Everything else (rooms, prices, texts, photos, hours, rules, company details) is changed in the back office.
+Everything else (the house itself, rooms, prices, texts, photos, hours, rules, company details) is changed in the back office.
+
+## Which house this is
+No page, e-mail or export names the house by itself: they all read Settings. The starting values are in `shared/property.js`, and
+`server/property.test.js` runs an invented house to prove that nothing of the first one is left.
+
+| Setting | Used for |
+|---|---|
+| Names, village, city, address, airport, ways to come | every text, as `{house}`, `{houseFull}`, `{place}`, `{area}`, `{addressLine}`, `{airport}`, `{byCar}`, `{beachTrip}` |
+| Logos | menu, footer, 3D board, browser tab. Without them the short name is written |
+| Currency | every price, e-mail and export. Numbers are not converted, and it cannot change once real bookings exist |
+| Languages | the first one is the main one. Addresses in a language that is not offered lead to the main one |
+| Time zone | what "today" means: arrivals, reminders, calendars |
+| Position of the house, point at sea | the map, search engines, the wave forecast |
+| Letters | booking numbers, for example `MIR-7KD42P` |
+
+Texts that describe the first house (its floors, its farm, how far the airport is) are ordinary texts: rewrite them under Texts.
+Page titles and descriptions for search engines are there too. The map comes from Google, only after the visitor asks for it.
 
 ## Accounts and access
 | Role | May do |
@@ -55,6 +72,7 @@ Keep `data.key` in a different place from those copies: together they reveal the
 
 ## Bookings and payments
 Guests send a request. It holds the place for 48 hours (Settings) until the house confirms or declines. The site takes no money.
+A request sent again because the connection dropped is recognised and counted once.
 
     REQUESTED -> CONFIRMED -> CHECKED_IN -> CHECKED_OUT
     REQUESTED -> REJECTED, CANCELLED or EXPIRED (an expired one can still be confirmed if its place is free)

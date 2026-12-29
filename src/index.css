@@ -83,7 +83,8 @@
 }
 
 /* ---------- reveals (state set by useReveals) ---------- */
-.motion [data-line] { display: block; overflow: clip; overflow-clip-margin: 0.12em; }
+[data-line] { display: block; }
+.motion [data-line] { overflow: clip; overflow-clip-margin: 0.12em; }
 .motion [data-line] > span {
   display: block;
   transform: translateY(125%) rotate(4deg);

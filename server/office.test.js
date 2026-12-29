@@ -9,7 +9,7 @@ const { recordPayment, recordRefund } = await import("./payments.js");
 const { guestsInPlaces, placesOf } = await import("./places.js");
 const { purgeGuests } = await import("./guests.js");
 const { monthEnd, monthStart, report } = await import("./reports.js");
-const { addDays, todayInMorocco } = await import("../shared/stay.js");
+const { addDays, todayHere } = await import("../shared/stay.js");
 
 const me = "Tester";
 const [dorm, double] = all("SELECT * FROM rooms ORDER BY id"); // 6 beds at 180, 2 rooms at 550
@@ -61,7 +61,7 @@ test("the report: value, money and nights, worked out by hand", () => {
 
 test("the dashboard counts what is really there", async () => {
   empty();
-  const today = todayInMorocco();
+  const today = todayHere();
   const inHouse = checkIn(manual({ arrival: today, departure: day(3), guests: 2 }), me); // 1080
   recordPayment(inHouse, { amount: 80, method: "cash" }, me);
   const expected = manual({ arrival: today, departure: day(2), roomId: double.id }); // 1100, nothing paid

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import ChangeStay from "./ChangeStay.jsx";
 import { LateCalendar } from "./errors.jsx";
 import Payments from "./Payments.jsx";
-import { Box, Btn, call, Field, inputClass, mad, nameOf, shortDate, Status, useAdmin, useCan, useLoad, usePlaceName, useStatusName, useTr } from "./kit.jsx";
+import { Box, Btn, call, Field, inputClass, currency, money, nameOf, shortDate, Status, useAdmin, useCan, useLoad, usePlaceName, useStatusName, useTr } from "./kit.jsx";
 
 const LANGUAGES = [["fr", "Français"], ["en", "English"], ["ar", "العربية"]];
 
@@ -25,7 +25,7 @@ export function NewBooking({ onDone, close }) {
     <Box title={tr("New booking (phone, WhatsApp, walk-in)", "Nouvelle réservation (téléphone, WhatsApp, sur place)")} className="mb-6">
       <form onSubmit={(e) => { e.preventDefault(); call("/bookings", "POST", b).then((x) => { say(tr("Booking created", "Réservation créée"), true); onDone(x); }, say); }}>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{fields.map((f) => <Field key={f.k} f={f} value={b[f.k]} onChange={(v) => setB((x) => ({ ...x, [f.k]: v }))} />)}</div>
-        <div className="mt-5 flex items-center gap-3"><Btn type="submit">{tr("Create", "Créer")}</Btn><Btn tone="plain" onClick={close}>{tr("Close", "Fermer")}</Btn><strong className={typeof price === "object" && price ? "text-clay" : ""}>{typeof price === "number" ? mad(price) : price ? tr("Not available", "Non disponible") : ""}</strong></div>
+        <div className="mt-5 flex items-center gap-3"><Btn type="submit">{tr("Create", "Créer")}</Btn><Btn tone="plain" onClick={close}>{tr("Close", "Fermer")}</Btn><strong className={typeof price === "object" && price ? "text-clay" : ""}>{typeof price === "number" ? money(price) : price ? tr("Not available", "Non disponible") : ""}</strong></div>
         <p className="mt-3 text-sm">{b.email ? tr("The guest receives a confirmation by e-mail.", "Le client reçoit une confirmation par e-mail.") : tr("Without an e-mail address, the guest receives nothing from the site.", "Sans adresse e-mail, le client ne reçoit rien du site.")}</p>
       </form>
     </Box>
@@ -42,10 +42,10 @@ function History({ events, rooms }) {
   const tr = useTr();
   const { lang } = useAdmin();
   const room = (id) => nameOf(rooms.find((r) => r.id === id)?.name, lang);
-  const FACTS = { arrival: [tr("arrival", "arrivée"), (d) => shortDate(d, lang)], departure: [tr("departure", "départ"), (d) => shortDate(d, lang)], guests: [tr("guests", "personnes"), String], room_id: [tr("room", "chambre"), room], total: ["total", mad] };
+  const FACTS = { arrival: [tr("arrival", "arrivée"), (d) => shortDate(d, lang)], departure: [tr("departure", "départ"), (d) => shortDate(d, lang)], guests: [tr("guests", "personnes"), String], room_id: [tr("room", "chambre"), room], total: ["total", money] };
   const details = ({ data }) => [
     ...Object.entries(FACTS).filter(([k]) => Array.isArray(data[k])).map(([k, [label, show]]) => `${label} ${show(data[k][0])} → ${show(data[k][1])}`),
-    data.places && `${tr("number", "numéro")} ${data.places}`, data.activities && tr("activities", "activités"), data.amount && mad(data.amount), data.refund > 0 && `${tr("to give back", "à rendre")} ${mad(data.refund)}`, data.reason && `“${data.reason}”`,
+    data.places && `${tr("number", "numéro")} ${data.places}`, data.activities && tr("activities", "activités"), data.amount && money(data.amount), data.refund > 0 && `${tr("to give back", "à rendre")} ${money(data.refund)}`, data.reason && `“${data.reason}”`,
   ].filter(Boolean).join(", ");
   return (
     <details className="mt-8 border-t border-ink/20 pt-5">
@@ -106,12 +106,12 @@ export default function Stay({ id, rooms, close, onChange }) {
   const cancel = async () => {
     const a = await ask({
       title: tr("Cancel this booking?", "Annuler cette réservation ?"), text: `${tr("Its place becomes free again.", "Sa place redevient libre.")} ${mailed}`, danger: true, yes: tr("Cancel the booking", "Annuler la réservation"), start: { refund: b.paid },
-      fields: [why, ...(b.paid > 0 ? [{ k: "refund", type: "number", required: true, label: tr(`To give back, in MAD (received: ${mad(b.paid)})`, `À rendre, en MAD (reçu : ${mad(b.paid)})`), hint: tr("Give the money back yourself, then write the refund down here.", "Rendez l’argent vous-même, puis notez le remboursement ici.") }] : [])],
+      fields: [why, ...(b.paid > 0 ? [{ k: "refund", type: "number", required: true, label: tr(`To give back, in ${currency()} (received: ${money(b.paid)})`, `À rendre, en ${currency()} (reçu : ${money(b.paid)})`), hint: tr("Give the money back yourself, then write the refund down here.", "Rendez l’argent vous-même, puis notez le remboursement ici.") }] : [])],
     });
     if (a) act("cancel", a);
   };
   const noShow = async () => { if (await ask({ title: tr("The guest did not come?", "Le client n’est pas venu ?"), text: tr("The remaining nights become free again. You can take this back.", "Les nuits restantes redeviennent libres. Vous pourrez revenir en arrière."), yes: tr("Did not come", "Non présenté"), danger: true })) act("noshow"); };
-  const checkOut = async () => { if (!b.balance || await ask({ title: tr(`${mad(b.balance)} still to pay`, `Il reste ${mad(b.balance)} à payer`), text: tr("You can check out now and record the payment later.", "Vous pouvez enregistrer le départ et noter le paiement plus tard."), yes: tr("Check out anyway", "Enregistrer le départ quand même") })) act("checkout"); };
+  const checkOut = async () => { if (!b.balance || await ask({ title: tr(`${money(b.balance)} still to pay`, `Il reste ${money(b.balance)} à payer`), text: tr("You can check out now and record the payment later.", "Vous pouvez enregistrer le départ et noter le paiement plus tard."), yes: tr("Check out anyway", "Enregistrer le départ quand même") })) act("checkout"); };
   const kind = rooms.find((r) => r.id === b.room_id)?.kind;
   /** The numbers the guests may take: `start` is ticked already. */
   const askPlaces = (title, yes, start, text) => ask({
@@ -120,7 +120,7 @@ export default function Stay({ id, rooms, close, onChange }) {
   });
   const checkIn = async () => {
     const ready = b.numbered.filter((p) => p.state === "READY").slice(0, b.units).map((p) => p.id);
-    const a = await askPlaces(tr("Check in", "Enregistrer l’arrivée"), tr("Check in", "Enregistrer l’arrivée"), ready, b.balance ? tr(`Left to pay: ${mad(b.balance)}. You can record it afterwards.`, `Reste à payer : ${mad(b.balance)}. Vous pourrez le noter ensuite.`) : "");
+    const a = await askPlaces(tr("Check in", "Enregistrer l’arrivée"), tr("Check in", "Enregistrer l’arrivée"), ready, b.balance ? tr(`Left to pay: ${money(b.balance)}. You can record it afterwards.`, `Reste à payer : ${money(b.balance)}. Vous pourrez le noter ensuite.`) : "");
     if (a) act("checkin", a);
   };
   const movePlaces = async () => {
@@ -153,10 +153,10 @@ export default function Stay({ id, rooms, close, onChange }) {
       {changing && <ChangeStay booking={b} rooms={rooms} onSaved={saved} close={() => setChanging(false)} />}
       <div className="mt-6 grid gap-8 lg:grid-cols-3">
         <div><dl className="space-y-1.5">{info.map(([k, v]) => <div key={k} className="grid grid-cols-[8rem_1fr] gap-2"><dt className="text-ink/75">{k}</dt><dd className="break-words font-semibold">{v}</dd></div>)}</dl><p className="mt-3 flex flex-wrap gap-x-5 text-sm"><button type="button" className="underline" onClick={contact}>{tr("Correct the contact details", "Corriger les coordonnées")}</button><button type="button" className="underline" onClick={() => open("guests", b.guest_id)}>{tr("Notes and other stays", "Notes et autres séjours")}</button></p></div>
-        <div><ul className="space-y-1">{b.lines.map((l, i) => <li key={i} className="flex justify-between gap-4"><span>{l.type === "promo" ? l.code : nameOf(l.name, lang)}{l.days && <span className="block text-sm text-ink/75">{l.qty} × {l.days.map((d) => shortDate(d, lang)).join(", ")}</span>}</span><span className="whitespace-nowrap">{mad(l.amount)}</span></li>)}</ul>
-          <p className="mt-3 flex justify-between border-t border-ink/20 pt-2 font-bold"><span>Total</span>{mad(b.total)}</p><p className="flex justify-between"><span>{tr("Received", "Reçu")}</span>{mad(b.paid)}</p><p className="flex justify-between font-bold"><span>{tr("Left to pay", "Reste à payer")}</span>{mad(b.balance)}</p>
-          {b.status === "CONFIRMED" && b.deposit > b.paid && <p className="flex justify-between"><span>{tr("Deposit to ask for", "Acompte à demander")}</span>{mad(b.deposit - b.paid)}</p>}
-          {b.refund_due > 0 && <p className="mt-2 flex justify-between font-bold text-clay"><span>{tr("Refund to make", "Remboursement à faire")}</span>{mad(b.refund_due)}</p>}</div>
+        <div><ul className="space-y-1">{b.lines.map((l, i) => <li key={i} className="flex justify-between gap-4"><span>{l.type === "promo" ? l.code : nameOf(l.name, lang)}{l.days && <span className="block text-sm text-ink/75">{l.qty} × {l.days.map((d) => shortDate(d, lang)).join(", ")}</span>}</span><span className="whitespace-nowrap">{money(l.amount)}</span></li>)}</ul>
+          <p className="mt-3 flex justify-between border-t border-ink/20 pt-2 font-bold"><span>Total</span>{money(b.total)}</p><p className="flex justify-between"><span>{tr("Received", "Reçu")}</span>{money(b.paid)}</p><p className="flex justify-between font-bold"><span>{tr("Left to pay", "Reste à payer")}</span>{money(b.balance)}</p>
+          {b.status === "CONFIRMED" && b.deposit > b.paid && <p className="flex justify-between"><span>{tr("Deposit to ask for", "Acompte à demander")}</span>{money(b.deposit - b.paid)}</p>}
+          {b.refund_due > 0 && <p className="mt-2 flex justify-between font-bold text-clay"><span>{tr("Refund to make", "Remboursement à faire")}</span>{money(b.refund_due)}</p>}</div>
         <div><label htmlFor="sn" className="text-sm font-semibold">{tr("Private note", "Note interne")}</label><textarea id="sn" rows="4" value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => note !== b.staff_note && act("note", { note })} className={inputClass} /></div>
       </div>
       <Payments booking={b} onSaved={saved} />

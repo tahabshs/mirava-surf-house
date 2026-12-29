@@ -75,7 +75,7 @@ export default function Booking({ copy }) {
     catch (error) { setNote(copy.book.errors[error.code] || copy.book.errors.other); load(); }
   };
 
-  if (state.status === "loading") return <div className="min-h-[80svh]" />;
+  if (state.status === "loading") return <p role="status" className="gutter min-h-[80svh] py-20 text-xl">{b.loading}</p>;
   if (!state.booking)
     return (
       <div className="gutter flex min-h-[70svh] flex-col justify-center py-20">

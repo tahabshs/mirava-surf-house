@@ -69,7 +69,7 @@ function Field({ x, form }) {
     <div className={half ? "" : "sm:col-span-2"}>
       <label htmlFor={"f-" + name} className="text-sm opacity-85">{label}</label>
       <Tag id={"f-" + name} name={name} value={form.values[name]} onChange={form.change(x)} required={!optional}
-        aria-invalid={Boolean(error)} aria-describedby={error ? "e-" + name : undefined} className="field resize-none" {...rest}>
+        aria-invalid={Boolean(error)} aria-describedby={error ? "e-" + name : undefined} dir={/email|tel/.test(x.type) ? "ltr" : undefined} className="field resize-none rtl:text-right" {...rest}>
         {options && [<option key="" value="" />, ...options.map((o) => <option key={o}>{o}</option>)]}
       </Tag>
       {error && <p id={"e-" + name} className="mt-1.5 text-sm font-semibold text-[var(--error,#ffb071)]">{error}</p>}

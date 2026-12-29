@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Ban, BedDouble, Check, CircleHelp, Clock, LogOut, UserX, X } from "lucide-react";
-import { api } from "../lib/site.js";
+import { formatMoney } from "../../shared/property.js";
+import { api, site } from "../lib/site.js";
 
 /* Back-office words live beside their use: tr("English", "Français"). */
 export const Admin = createContext(null);
@@ -10,7 +11,8 @@ export const useCan = () => { const { can } = useAdmin(); return (permission) =>
 export const useTr = () => { const { lang } = useAdmin(); return useCallback((en, fr) => (lang === "fr" ? fr : en), [lang]); };
 
 export const call = (path, method, body) => api("/admin" + path, { method, body });
-export const mad = (n) => `${(n || 0).toLocaleString("fr-FR")} MAD`;
+export const currency = () => site.property.currency;
+export const money = (n) => formatMoney(n || 0, "fr", currency());
 export const shortDate = (d, lang) => new Date(d.slice(0, 10) + "T00:00:00Z").toLocaleDateString(lang === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 export const dateTime = (iso, lang) => new Date(iso).toLocaleString(lang === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 export const nameOf = (v, lang) => v?.[lang] || v?.fr || v?.en || "";
@@ -146,7 +148,7 @@ export function Field({ f, value, onChange, bad }) {
     <div className="grid gap-2 md:grid-cols-3">
       {["fr", "en", "ar"].map((l) => {
         const Tag = f.type === "i18nArea" ? "textarea" : "input";
-        return <Tag key={l} aria-label={`${f.label} ${l}`} placeholder={l.toUpperCase()} dir={l === "ar" ? "rtl" : "ltr"} rows={Tag === "textarea" ? 3 : undefined} value={value?.[l] || ""} onChange={(e) => onChange({ ...value, [l]: e.target.value })} className={cls} />;
+        return <div key={l}><span aria-hidden="true" className="block text-[11px] font-bold text-ink/70">{l.toUpperCase()}</span><Tag aria-label={`${f.label} ${l}`} dir={l === "ar" ? "rtl" : "ltr"} rows={Tag === "textarea" ? 3 : undefined} value={value?.[l] || ""} onChange={(e) => onChange({ ...value, [l]: e.target.value })} className={cls} /></div>;
       })}
     </div>
   ) : f.type === "area" ? <textarea id={id} rows="3" value={value ?? ""} onChange={(e) => onChange(e.target.value)} className={cls} />

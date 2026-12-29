@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { readdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import express from "express";
-import { all, db, DEFAULT_SETTINGS, get, insert, now, run, saveSetting, settings, transaction, update } from "./db.js";
+import { all, db, DEFAULT_SETTINGS, get, insert, run, saveSetting, settings, transaction, update } from "./db.js";
 import { env } from "./env.js";
 import { addPerson, changePassword, changePerson, closeSession, hasPeople, people, resetPassword, SESSION_HOURS, signIn, userOf } from "./accounts.js";
 import { byId, createManual, fail, freeUnits, quote, SOLD, takenByNight } from "./bookings.js";
@@ -22,10 +22,12 @@ import { can, ROLES } from "./roles.js";
 import { visitorOf } from "./limits.js";
 import { unseal } from "./vault.js";
 import { FACILITIES } from "../shared/facilities.js";
-import { addDays, CATEGORIES, eachNight, isDate, MOMENTS, todayInMorocco } from "../shared/stay.js";
+import { LANGS } from "../shared/langs.js";
+import { slugOf } from "../shared/property.js";
+import { addDays, CATEGORIES, eachNight, isDate, MOMENTS, todayHere } from "../shared/stay.js";
 
 /* ---------- session ---------- */
-const COOKIE = "mirava_session";
+const COOKIE = "house_session";
 const COOKIE_PATH = "/api/admin";
 const tokenOf = (req) => (req.headers.cookie || "").split(/;\s*/).find((c) => c.startsWith(COOKIE + "="))?.slice(COOKIE.length + 1) || "";
 
@@ -38,10 +40,10 @@ const str = (max, required = false) => (v, k) => { const s = String(v ?? "").tri
 const day = (v, k) => (isDate(v) ? v : bad(k));
 const flag = (v) => (v ? 1 : 0);
 const i18n = (v, k) => {
-  const o = Object.fromEntries(["en", "fr", "ar"].map((l) => [l, String(v?.[l] ?? "").trim().slice(0, 2000)]));
+  const o = Object.fromEntries(LANGS.map((l) => [l, String(v?.[l] ?? "").trim().slice(0, 2000)]));
   const any = o.fr || o.en || o.ar;
   if (!any && k !== "text") bad(k);
-  for (const l of ["en", "fr", "ar"]) o[l] ||= any || "";
+  for (const l of LANGS) o[l] ||= any || "";
   return o;
 };
 const roomId = (v, k) => (get("SELECT id FROM rooms WHERE id=?", Number(v) || 0) ? Number(v) : bad(k));
@@ -49,11 +51,11 @@ const photos = (v) => (Array.isArray(v) ? v.filter((p) => /^\/(uploads|assets)\/
 const inOrder = (r) => { if (r.start && r.end && r.end < r.start) bad("end"); };
 
 /** Stays from today on that take places in a room. */
-const upcoming = (roomId) => all("SELECT b.id, b.ref, b.name, b.arrival, b.departure FROM occupied o JOIN bookings b ON b.id=o.id WHERE o.source='booking' AND o.room_id=? AND o.end>? AND o.test=? ORDER BY b.arrival", roomId, todayInMorocco(), settings().mode === "live" ? 0 : 1);
+const upcoming = (roomId) => all("SELECT b.id, b.ref, b.name, b.arrival, b.departure FROM occupied o JOIN bookings b ON b.id=o.id WHERE o.source='booking' AND o.room_id=? AND o.end>? AND o.test=? ORDER BY b.arrival", roomId, todayHere(), settings().mode === "live" ? 0 : 1);
 /** Closing something that is already booked is allowed, but never without saying so first. */
 const warnAbout = (bookings, force) => { if (bookings.length && !force) fail("has_bookings", 409, { bookings: bookings.slice(0, 20), count: bookings.length }); };
 /** Nights from today on where more is taken than the room has. */
-const oversoldNights = (room, extra = 0, from = todayInMorocco(), to = addDays(todayInMorocco(), 400), options = {}) => {
+const oversoldNights = (room, extra = 0, from = todayHere(), to = addDays(todayHere(), 400), options = {}) => {
   const taken = takenByNight(room.id, from, to, { echoes: false, ...options });
   return eachNight(from, to).filter((d) => (taken[d] || 0) + extra > room.units);
 };
@@ -87,20 +89,32 @@ const TABLES = {
 };
 
 /* ---------- settings ---------- */
+const matching = (pattern) => (v, k) => { const s = String(v ?? "").trim().toUpperCase(); return pattern.test(s) ? s : bad(k); };
+const picture = (v, k) => (!v ? "" : /^\/(uploads|assets)\/[\w.-]+$/.test(v) ? v : bad(k));
+const social = (site) => (v, k) => { const s = String(v ?? "").trim(); if (!s) return ""; const u = URL.canParse(s) ? new URL(s) : null; return u?.protocol === "https:" && (u.hostname === site || u.hostname.endsWith("." + site)) && u.pathname.length > 1 ? s : bad(k); };
 const num = (min, max) => (v, k) => (Number.isFinite(Number(v)) && Number(v) >= min && Number(v) <= max ? Number(v) : bad(k));
 const SETTINGS = {
-  minNights: whole(1, 60), minNightsMoroccan: whole(1, 60), depositPercent: whole(0, 100), euroRate: num(1, 100), requestHours: whole(1, 336), idRetentionDays: whole(1, 3650), guestYears: whole(0, 30), reminderDays: whole(0, 30),
+  minNights: whole(1, 60), minNightsMoroccan: whole(1, 60), depositPercent: whole(0, 100), euroRate: num(0, 100000), requestHours: whole(1, 336), idRetentionDays: whole(1, 3650), guestYears: whole(0, 30), reminderDays: whole(0, 30),
   policy: (v, k) => (Array.isArray(v) && v.length && v.length <= 6 ? v.map((p) => ({ days: whole(0, 365)(p.days, k), refund: whole(0, 100)(p.refund, k) })) : bad(k)),
   email: (v, k) => (!v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? String(v).trim() : bad(k)),
   whatsapp: (v) => String(v || "").replace(/\D/g, "").slice(0, 16),
-  instagram: (v, k) => (!v || /^https:\/\/(www\.)?instagram\.com\/\S+$/.test(v) ? v : bad(k)),
+  instagram: social("instagram.com"), facebook: social("facebook.com"), tiktok: social("tiktok.com"),
+  houseName: i18n, shortName: i18n, place: i18n, area: i18n, address: i18n, airport: i18n, byCar: i18n, beachTrip: i18n,
+  country: matching(/^[A-Z]{2}$/), bookingLetters: matching(/^[A-Z]{2,5}$/),
+  latitude: maybe(num(-90, 90)), longitude: maybe(num(-180, 180)), seaLatitude: num(-90, 90), seaLongitude: num(-180, 180),
+  currency: oneOf(...Intl.supportedValuesOf("currency")), timeZone: oneOf(...Intl.supportedValuesOf("timeZone")),
+  languages: (v, k) => (Array.isArray(v) && v.length && new Set(v).size === v.length && v.every((l) => LANGS.includes(l)) ? v : bad(k)),
+  logoMark: picture, logoWord: picture, shareImage: picture,
   paymentMethods: (v, k) => (Array.isArray(v) && v.length <= 10 ? [...new Set(v.map((x) => str(40)(x)).filter((x) => x && !["cash", "transfer"].includes(x)))] : bad(k)),
   paymentInfo: (v) => i18n(v, "text"), // may stay empty
   phone: str(40), checkIn: str(60), checkOut: str(60), restaurantHours: str(120), buffetHours: str(120),
   company: (v) => Object.fromEntries(Object.keys(DEFAULT_SETTINGS.company).map((k) => [k, String(v?.[k] ?? "").trim().slice(0, 300)])),
-  texts: (v) => Object.fromEntries(["en", "fr", "ar"].map((l) => [l, Object.fromEntries(Object.entries(v?.[l] || {}).filter(([k, t]) => /^[\w.]{1,80}$/.test(k) && typeof t === "string").map(([k, t]) => [k, t.slice(0, 3000)]))])),
+  texts: (v) => Object.fromEntries(LANGS.map((l) => [l, Object.fromEntries(Object.entries(v?.[l] || {}).filter(([k, t]) => /^[\w.]{1,80}$/.test(k) && typeof t === "string").map(([k, t]) => [k, t.slice(0, 3000)]))])),
   photos: (v) => Object.fromEntries(Object.entries(v || {}).filter(([k, p]) => /^[\w-]{1,40}$/.test(k) && /^\/uploads\/[\w.-]+$/.test(p))),
 };
+/** Amounts are stored without their currency, so it cannot change once real bookings exist. */
+const checkCurrency = (changed) => { if (changed.some(([k]) => k === "currency") && get("SELECT id FROM bookings WHERE test=0 LIMIT 1")) fail("currency_locked", 409); };
+
 /** What still stands between the example site and real bookings. */
 function checklist() {
   const s = settings();
@@ -120,7 +134,7 @@ function checklist() {
 
 /* ---------- files ---------- */
 const TYPES = [["jpg", (b) => b[0] === 0xff && b[1] === 0xd8], ["png", (b) => b.readUInt32BE(0) === 0x89504e47], ["webp", (b) => b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP"]];
-export function backup(name = todayInMorocco()) {
+export function backup(name = todayHere()) {
   const dir = path.join(env.dataDir, "backups");
   const file = copyDatabase(db, path.join(dir, `mirava-${name}.db`)); // today's copy is replaced by a fresher one
   const mine = readdirSync(dir).filter((f) => /^mirava-\d{4}-\d\d-\d\d\.db$/.test(f)).sort();
@@ -134,7 +148,8 @@ export function backup(name = todayInMorocco()) {
  */
 export function purgePhotos() {
   const dir = path.join(env.dataDir, "uploads");
-  const used = JSON.stringify([all("SELECT photos FROM rooms"), settings().photos || {}]);
+  const { photos, logoMark, logoWord, shareImage } = settings();
+  const used = JSON.stringify([all("SELECT photos FROM rooms"), photos || {}, logoMark, logoWord, shareImage]);
   for (const name of readdirSync(dir)) {
     const file = path.join(dir, name);
     if (!/^[0-9a-f]{20}\.(jpg|png|webp)$/.test(name)) continue;
@@ -187,7 +202,7 @@ export function adminRouter() {
 
   /* today and calendar */
   on("get", "/overview", "desk", (req, res) => {
-    const today = todayInMorocco();
+    const today = todayHere();
     const test = testing();
     const brief = "SELECT id, ref, name, guests, units, arrival, departure, status, total, paid, balance, payment_status, room_id, phone FROM stays WHERE test=?";
     const rooms = all("SELECT * FROM rooms WHERE active=1");
@@ -224,7 +239,7 @@ export function adminRouter() {
     };
   };
   on("get", "/calendar", "desk", (req, res) => {
-    const from = isDate(req.query.from) ? req.query.from : todayInMorocco();
+    const from = isDate(req.query.from) ? req.query.from : todayHere();
     const to = addDays(from, 28);
     res.json({
       from, to,
@@ -256,16 +271,16 @@ export function adminRouter() {
     res.json({ total, page, pages, rows: all(`SELECT * ${filter} ORDER BY ${by} ${order === "asc" ? "ASC" : "DESC"}, id DESC LIMIT ? OFFSET ?`, ...args, PAGE, (page - 1) * PAGE).map(shown) });
   });
   /** The guest's private key and the disguised address stay on the server. */
-  const shown = ({ token, asked_from, ...b }) => b;
+  const shown = ({ token, asked_from, attempt, ...b }) => b;
   const booking = (req) => byId(Number(req.params.id) || 0) || fail("not_found", 404);
   const mayManageMoney = (req) => can(req.user, "money");
   /** Cancelling a paid stay decides how much goes back to the guest. */
   const mayCancel = (req, b) => b.paid <= 0 || mayManageMoney(req);
   /** The desk needs a guest's documents on arrival and during the stay, not before and not after. */
-  const mayIdentify = (req, b) => can(req.user, "identity") || b.status === "CHECKED_IN" || (b.status === "CONFIRMED" && b.arrival <= todayInMorocco());
+  const mayIdentify = (req, b) => can(req.user, "identity") || b.status === "CHECKED_IN" || (b.status === "CONFIRMED" && b.arrival <= todayHere());
   /** The beds or rooms this booking may take now, for the arrival and for a move. */
   const placeChoices = (b) => {
-    if (!(b.status === "CHECKED_IN" || (b.status === "CONFIRMED" && b.arrival <= todayInMorocco()))) return [];
+    if (!(b.status === "CHECKED_IN" || (b.status === "CONFIRMED" && b.arrival <= todayHere()))) return [];
     const here = guestsInPlaces(b.test);
     return placesOf(b.room_id).filter((p) => !here[p.id] || here[p.id].id === b.id).map(({ id, label, state, note }) => ({ id, label, state, note }));
   };
@@ -339,6 +354,7 @@ export function adminRouter() {
     const before = settings();
     const entries = Object.entries(req.body).filter(([k]) => Object.hasOwn(SETTINGS, k)).map(([k, v]) => [k, SETTINGS[k](v, k)]);
     const changed = entries.filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(before[k]));
+    checkCurrency(changed);
     transaction(() => {
       changed.forEach(([k, v]) => saveSetting(k, v));
       if (changed.length) logActivity(req.user.name, "settings_changed", { fields: changed.map(([k]) => k) });
@@ -371,12 +387,12 @@ export function adminRouter() {
     const kinds = { deposit: "Acompte", payment: "Paiement", refund: "Remboursement" };
     const ways = { cash: "Espèces", transfer: "Virement", card: "Carte", other: "Autre" };
     const rows = all("SELECT p.*, b.ref, b.name, b.arrival, b.departure FROM payments p JOIN bookings b ON b.id=p.booking_id WHERE b.test=? AND p.paid_on BETWEEN ? AND ? ORDER BY p.paid_on, p.id", testing(), ...range(req));
-    file(req, res, "mirava-paiements.csv", csv([["Date", "Réservation", "Client", "Type", "Mode", "Montant MAD TTC", "Référence du paiement", "Note", "Dérogation", "Noté par", "Noté le", "Arrivée", "Départ"],
+    file(req, res, `${slugOf(settings())}-paiements.csv`, csv([["Date", "Réservation", "Client", "Type", "Mode", `Montant TTC (${settings().currency})`, "Référence du paiement", "Note", "Dérogation", "Noté par", "Noté le", "Arrivée", "Départ"],
       ...rows.map((x) => [x.paid_on, x.ref, x.name, kinds[x.kind] + (x.corrects ? " (correction)" : ""), ways[x.method] || x.method, x.amount, x.reference, x.note, x.adjustment, x.author, x.created.slice(0, 16).replace("T", " "), x.arrival, x.departure])]));
   });
   on("get", "/export/bookings.csv", "reports", (req, res) => {
     const rows = all("SELECT b.*, r.name room FROM stays b JOIN rooms r ON r.id=b.room_id WHERE b.test=? AND b.arrival BETWEEN ? AND ? ORDER BY b.arrival", testing(), ...range(req));
-    file(req, res, "mirava-reservations.csv", csv([["Référence", "Statut", "Client", "E-mail", "Téléphone", "Profil", "Arrivée", "Départ", "Personnes", "Chambre", "Unités", "Hébergement MAD", "Activités MAD", "Remise MAD", "Total MAD TTC", "Payé MAD"],
+    file(req, res, `${slugOf(settings())}-reservations.csv`, csv([["Référence", "Statut", "Client", "E-mail", "Téléphone", "Profil", "Arrivée", "Départ", "Personnes", "Chambre", "Unités", ...["Hébergement", "Activités", "Remise", "Total TTC", "Payé"].map((x) => `${x} (${settings().currency})`)],
       ...rows.map((b) => { const sum = (t) => b.lines.filter((l) => l.type === t).reduce((n, l) => n + l.amount, 0); return [b.ref, b.status, b.name, b.email, b.phone, b.profile, b.arrival, b.departure, b.guests, JSON.parse(typeof b.room === "string" ? b.room : JSON.stringify(b.room)).fr, b.units, sum("stay"), sum("extra"), sum("promo"), b.total, b.paid]; })]));
   });
   on("get", "/export/backup.db", "owner", (req, res) => { logActivity(req.user.name, "backup_downloaded"); res.download(backup()); });

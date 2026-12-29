@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { eachNight } from "../../shared/stay.js";
 import { explain } from "./errors.jsx";
-import { Btn, call, Field, inputClass, mad, nameOf, shortDate, useAdmin, useCan, useLoad, useTr } from "./kit.jsx";
+import { Btn, call, Field, inputClass, money, nameOf, shortDate, useAdmin, useCan, useLoad, useTr } from "./kit.jsx";
 
 /** One line per activity and day on screen; one line per activity and quantity for the server. */
 const toRows = (lines) => lines.filter((l) => l.type === "extra").flatMap((l) => l.days.map((day) => ({ id: l.id, day, qty: l.qty })));
@@ -15,7 +15,7 @@ function toExtras(rows) {
 export default function ChangeStay({ booking: b, rooms, onSaved, close }) {
   const tr = useTr();
   const { lang, say } = useAdmin();
-  const money = useCan()("money");
+  const handlesMoney = useCan()("money");
   const [activities] = useLoad("/activities");
   const [x, setX] = useState({ arrival: b.arrival, departure: b.departure, guests: b.guests, roomId: b.room_id, profile: b.profile, price: "new", reason: "" });
   const [rows, setRows] = useState(null); // null: activities untouched
@@ -65,14 +65,14 @@ export default function ChangeStay({ booking: b, rooms, onSaved, close }) {
 
       <div className="mt-6 grid gap-6 border-t border-ink/20 pt-5 lg:grid-cols-2">
         <div>
-          <p className="text-sm">{tr("Price now:", "Prix actuel :")} {mad(b.total)}</p>
-          <p role="status" className="mt-1 min-h-9 text-2xl font-bold">{plan ? mad(plan.total) : <span className="text-base font-semibold text-clay">{problem}</span>}</p>
-          {money && plan && plan.priced !== b.total && (
+          <p className="text-sm">{tr("Price now:", "Prix actuel :")} {money(b.total)}</p>
+          <p role="status" className="mt-1 min-h-9 text-2xl font-bold">{plan ? money(plan.total) : <span className="text-base font-semibold text-clay">{problem}</span>}</p>
+          {handlesMoney && plan && plan.priced !== b.total && (
             <fieldset className="mt-2 space-y-1"><legend className="sr-only">{tr("Which price?", "Quel prix ?")}</legend>
-              {[["new", tr(`Use the new price: ${mad(plan.priced)}`, `Appliquer le nouveau prix : ${mad(plan.priced)}`)], ["keep", tr(`Keep the agreed price: ${mad(b.total)}`, `Garder le prix convenu : ${mad(b.total)}`)]].map(([v, l]) => <label key={v} className="flex items-center gap-2"><input type="radio" name="price" checked={x.price === v} onChange={() => set("price")(v)} className="h-4 w-4 accent-ink" />{l}</label>)}
+              {[["new", tr(`Use the new price: ${money(plan.priced)}`, `Appliquer le nouveau prix : ${money(plan.priced)}`)], ["keep", tr(`Keep the agreed price: ${money(b.total)}`, `Garder le prix convenu : ${money(b.total)}`)]].map(([v, l]) => <label key={v} className="flex items-center gap-2"><input type="radio" name="price" checked={x.price === v} onChange={() => set("price")(v)} className="h-4 w-4 accent-ink" />{l}</label>)}
             </fieldset>
           )}
-          {plan?.toReturn > 0 && <p className="mt-2 font-semibold text-clay">{tr(`${mad(plan.toReturn)} to give back to the guest`, `${mad(plan.toReturn)} à rendre au client`)}</p>}
+          {plan?.toReturn > 0 && <p className="mt-2 font-semibold text-clay">{tr(`${money(plan.toReturn)} to give back to the guest`, `${money(plan.toReturn)} à rendre au client`)}</p>}
         </div>
         <Field f={{ k: "reason", id: "ch-reason", label: tr("Why? (kept in the history)", "Pourquoi ? (gardé dans l’historique)") }} value={x.reason} onChange={set("reason")} />
       </div>

@@ -5,7 +5,8 @@ import { logEvent } from "./history.js";
 import { linkGuest } from "./guests.js";
 import { disguise, seal } from "./vault.js";
 import { mailBooking, mailReady } from "./mail.js";
-import { addDays, eachNight, isDate, MAX_GUESTS, MAX_NIGHTS, nightPrice, nightsBetween, refundPercent, todayInMorocco, unitsNeeded } from "../shared/stay.js";
+import { offered } from "./property.js";
+import { addDays, eachNight, isDate, MAX_GUESTS, MAX_NIGHTS, nightPrice, nightsBetween, refundPercent, todayHere, unitsNeeded } from "../shared/stay.js";
 
 /** An error the page can explain to the guest. */
 export class ApiError extends Error {
@@ -66,7 +67,7 @@ function findPromo(code, nights) {
   const wanted = String(code || "").trim().toUpperCase();
   if (!wanted) return null;
   const p = get("SELECT * FROM promos WHERE code=? AND active=1", wanted);
-  const today = todayInMorocco();
+  const today = todayHere();
   const usable = p && (!p.start || p.start <= today) && (!p.end || today <= p.end) && (!p.min_nights || nights >= p.min_nights) && (!p.max_uses || promoUses(p.code) < p.max_uses);
   return usable ? p : { invalid: true };
 }
@@ -89,7 +90,7 @@ export function quote(input, { staff = false, current = null } = {}) {
   const guests = Number(input.guests);
   const profile = input.profile === "moroccan" ? "moroccan" : "international";
   if (!isDate(arrival) || !isDate(departure) || departure <= arrival) fail("dates");
-  if (!staff && arrival < todayInMorocco()) fail("past");
+  if (!staff && arrival < todayHere()) fail("past");
   const nights = nightsBetween(arrival, departure);
   const min = profile === "moroccan" ? s.minNightsMoroccan : s.minNights;
   if (!staff && nights < min) fail("min_stay", 400, { min });
@@ -131,7 +132,7 @@ export function quote(input, { staff = false, current = null } = {}) {
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"; // no characters that look alike
 function newRef() {
   for (;;) {
-    const ref = "MIR-" + Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
+    const ref = settings().bookingLetters + "-" + Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
     if (!get("SELECT id FROM bookings WHERE ref=?", ref)) return ref;
   }
 }
@@ -158,16 +159,20 @@ export function createBooking(input, { address = "" } = {}) {
   if (!validEmail(guest.email)) fail("email");
   if (guest.phone.replace(/\D/g, "").length < 6) fail("phone");
   if (input.terms !== true) fail("terms");
+  const attempt = /^[\w-]{20,64}$/.test(input.attempt) ? input.attempt : null;
   return transaction(() => {
+    // The answer to a request can get lost on the way. Sent again, it finds the booking it already made.
+    const made = attempt && get("SELECT id FROM bookings WHERE attempt=?", attempt);
+    if (made) return byId(made.id);
     const q = quote(input);
     if (q.promoError) fail("promo");
     checkOpenRequests(guest, q, from);
     if (Number.isInteger(input.expected) && input.expected !== q.total) fail("price_changed", 409, { total: q.total });
     const id = insert("bookings", {
       ...guest, ref: newRef(), token: randomBytes(18).toString("base64url"), created: now(), status: "REQUESTED", test: isTest(),
-      lang: ["en", "fr", "ar"].includes(input.lang) ? input.lang : "en", profile: q.profile, arrival: q.arrival, departure: q.departure,
+      lang: offered(input.lang), profile: q.profile, arrival: q.arrival, departure: q.departure,
       guests: q.guests, room_id: q.roomId, units: q.units, lines: q.lines, promo: q.promo, total: q.total, deposit: q.deposit,
-      hold_until: inFuture(settings().requestHours * 36e5), asked_from: from,
+      hold_until: inFuture(settings().requestHours * 36e5), asked_from: from, attempt,
     });
     logEvent(id, "created", "Guest", { total: q.total });
     linkGuest(byId(id));
@@ -188,13 +193,13 @@ export function createManual(input, author) {
     if (email && !validEmail(email)) fail("email");
     const id = insert("bookings", {
       ref: newRef(), token: randomBytes(18).toString("base64url"), created: now(), status: "CONFIRMED", test: isTest(), source: "manual",
-      lang: ["en", "fr", "ar"].includes(input.lang) ? input.lang : "fr", profile: q.profile, arrival: q.arrival, departure: q.departure, guests: q.guests, room_id: q.roomId,
+      lang: offered(input.lang || "fr"), profile: q.profile, arrival: q.arrival, departure: q.departure, guests: q.guests, room_id: q.roomId,
       units: q.units, name, email, phone: text(input.phone, 40), notes: text(input.notes, 1500), lines: q.lines, promo: q.promo, total: q.total, deposit: q.deposit,
     });
     logEvent(id, "created", author, { total: q.total });
     linkGuest(byId(id));
     const b = byId(id);
-    if (b.email && b.arrival >= todayInMorocco()) mailBooking("confirmed", b);
+    if (b.email && b.arrival >= todayHere()) mailBooking("confirmed", b);
     return b;
   });
 }
@@ -205,7 +210,7 @@ export const byKey = (ref, token) => get("SELECT * FROM stays WHERE ref=? AND to
 
 /** What a guest would get back by cancelling today. */
 export function refundFor(b) {
-  const percent = refundPercent(settings().policy, nightsBetween(todayInMorocco(), b.arrival));
+  const percent = refundPercent(settings().policy, nightsBetween(todayHere(), b.arrival));
   return { percent, amount: Math.round((Math.max(0, b.paid) * percent) / 100) };
 }
 
@@ -220,7 +225,7 @@ export function guestView(b) {
     ref: b.ref, status: live ? b.status : "EXPIRED", test: Boolean(b.test), arrival: b.arrival, departure: b.departure,
     nights: nightsBetween(b.arrival, b.departure), guests: b.guests, units: b.units, roomId: b.room_id, name: b.name, email: b.email, lines: b.lines,
     total: b.total, paid: b.paid, balance: b.balance, refundDue: b.refund_due, holdUntil: b.hold_until, depositDue, depositInfo: depositDue ? settings().paymentInfo[b.lang] || "" : "",
-    refund: refundFor(b), canCancel: ["REQUESTED", "CONFIRMED"].includes(b.status) && live && b.arrival > todayInMorocco(),
+    refund: refundFor(b), canCancel: ["REQUESTED", "CONFIRMED"].includes(b.status) && live && b.arrival > todayHere(),
     emailed: Boolean(b.email) && mailReady(),
     checkedIn: Boolean(get("SELECT id FROM checkins WHERE booking_id=?", b.id)),
   };
@@ -236,4 +241,4 @@ export function saveCheckin(b, guests) {
 }
 /** Identity details are deleted once they are no longer needed. */
 export const purgeCheckins = () =>
-  run("DELETE FROM checkins WHERE booking_id IN (SELECT id FROM bookings WHERE departure<?)", addDays(todayInMorocco(), -settings().idRetentionDays));
+  run("DELETE FROM checkins WHERE booking_id IN (SELECT id FROM bookings WHERE departure<?)", addDays(todayHere(), -settings().idRetentionDays));

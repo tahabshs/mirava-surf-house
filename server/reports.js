@@ -4,11 +4,11 @@
 //   nights    beds or rooms sold for each night of the period
 import { fail, SOLD } from "./bookings.js";
 import { all, settings } from "./db.js";
-import { addDays, eachNight, isDate, nightsBetween, todayInMorocco } from "../shared/stay.js";
+import { addDays, eachNight, isDate, nightsBetween, todayHere } from "../shared/stay.js";
 
 const monthOf = (d) => d.slice(0, 7);
-export const monthStart = (d = todayInMorocco()) => monthOf(d) + "-01";
-export const monthEnd = (d = todayInMorocco()) => addDays(monthStart(addDays(monthStart(d), 32)), -1);
+export const monthStart = (d = todayHere()) => monthOf(d) + "-01";
+export const monthEnd = (d = todayHere()) => addDays(monthStart(addDays(monthStart(d), 32)), -1);
 const MAX_DAYS = 1100;
 
 /** `from` and `to` are both included. */

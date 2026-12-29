@@ -5,7 +5,7 @@ import { relinkGuest } from "./guests.js";
 import { logEvent } from "./history.js";
 import { choosePlaces, guestsInPlaces, labelsOf, toClean } from "./places.js";
 import { mailBooking } from "./mail.js";
-import { eachNight, todayInMorocco } from "../shared/stay.js";
+import { eachNight, todayHere } from "../shared/stay.js";
 
 /** The only moves that exist. Anything else is refused. */
 export const NEXT = {
@@ -55,7 +55,7 @@ export const confirmBooking = (b, author, { checked = false } = {}) => move(b.id
   action: "confirmed", mail: ["confirmed"],
   guard: (x) => {
     if (!["REQUESTED", "EXPIRED"].includes(x.status)) fail("not_active", 409);
-    if (x.departure <= todayInMorocco()) fail("past");
+    if (x.departure <= todayHere()) fail("past");
     const room = get("SELECT * FROM rooms WHERE id=?", x.room_id);
     // Held places are kept for this guest, unless Airbnb or Booking.com sold them meanwhile. Lapsed ones must still be free.
     const taken = takenByNight(room.id, x.arrival, x.departure, { echoes: false, test: x.test });
@@ -78,7 +78,7 @@ export function cancelBooking(b, { by, refund, reason }, author = "Guest") {
   return move(b.id, "CANCELLED", author, {
     action: "cancelled", mail: by === "guest" ? ["cancelled", "house_cancelled"] : ["cancelled"],
     guard: (x) => {
-      if (by === "guest" && x.arrival <= todayInMorocco()) fail("too_late", 409);
+      if (by === "guest" && x.arrival <= todayHere()) fail("too_late", 409);
       if (refund !== undefined && !(Number.isInteger(refund) && refund >= 0 && refund <= x.paid)) fail("amount");
       due = refund ?? refundFor(x).amount;
     },
@@ -92,8 +92,8 @@ export const checkIn = (b, author, { places } = {}) => move(b.id, "CHECKED_IN", 
   action: "checked_in",
   guard: (x) => {
     if (x.status !== "CONFIRMED") fail("not_active", 409);
-    if (todayInMorocco() < x.arrival) fail("too_early", 409);
-    if (todayInMorocco() >= x.departure) fail("past");
+    if (todayHere() < x.arrival) fail("too_early", 409);
+    if (todayHere() >= x.departure) fail("past");
   },
   set: (x) => ({ places: choosePlaces(x, places) }), data: (x) => { const given = labelsOf(choosePlaces(x, places)); return given ? { places: given } : {}; },
 });
@@ -108,10 +108,10 @@ export const movePlaces = (b, { places }, author) => transaction(() => {
   return byId(x.id);
 });
 /** A place left before the end is free again from that night. */
-const freedToday = (x) => ({ left_on: todayInMorocco() < x.departure ? todayInMorocco() : null });
+const freedToday = (x) => ({ left_on: todayHere() < x.departure ? todayHere() : null });
 export const checkOut = (b, author) => move(b.id, "CHECKED_OUT", author, { action: "checked_out", set: (x) => { toClean(x.places, author); return freedToday(x); } });
 export const markNoShow = (b, author) => move(b.id, "NO_SHOW", author, {
-  action: "no_show", guard: (x) => { if (todayInMorocco() < x.arrival) fail("too_early", 409); }, set: freedToday,
+  action: "no_show", guard: (x) => { if (todayHere() < x.arrival) fail("too_early", 409); }, set: freedToday,
 });
 export const undoStep = (b, author) => move(b.id, UNDO[b.status] || fail("not_active", 409), author, {
   action: "undone",
@@ -121,11 +121,11 @@ export const undoStep = (b, author) => move(b.id, UNDO[b.status] || fail("not_ac
 
 /** Requests left unanswered give their places back. */
 export const expireHolds = () => transaction(() =>
-  all("SELECT id FROM bookings WHERE status='REQUESTED' AND hold_until<=?", now()).forEach((b) => move(b.id, "EXPIRED", "Mirava", { action: "expired", mail: ["expired"] })));
+  all("SELECT id FROM bookings WHERE status='REQUESTED' AND hold_until<=?", now()).forEach((b) => move(b.id, "EXPIRED", "Site", { action: "expired", mail: ["expired"] })));
 
 /** What the team can do with this booking today. The screen shows these and nothing else. */
 export function actionsFor(b) {
-  const today = todayInMorocco();
+  const today = todayHere();
   const has = (to) => NEXT[b.status].includes(to);
   const here = b.status === "CONFIRMED" && today >= b.arrival;
   return [
@@ -147,7 +147,7 @@ const KEPT_PRICE = { en: "Agreed price", fr: "Prix convenu", ar: "السعر ا�
 
 /** Works out a change without saving it. `price: "keep"` leaves the total as agreed and shows the difference on its own line. */
 export function planChange(b, input) {
-  const today = todayInMorocco();
+  const today = todayHere();
   if (!canChange(b)) fail("not_active", 409);
   const wanted = { arrival: input.arrival ?? b.arrival, departure: input.departure ?? b.departure, guests: input.guests ?? b.guests, roomId: input.roomId ?? b.room_id, profile: input.profile ?? b.profile };
   if (wanted.arrival !== b.arrival && (b.status === "CHECKED_IN" || wanted.arrival < today)) fail("past");

@@ -13,20 +13,24 @@ import { inlineScripts, sameOrigin, securityHeaders } from "./headers.js";
 import { purgeGuests } from "./guests.js";
 import { purgeActivity } from "./history.js";
 import { limit, visitorOf } from "./limits.js";
+import { offered } from "./property.js";
 import { publicSite, renderHtml, sitemap, wavesAllowed } from "./site.js";
 import { fetchWaves } from "../shared/waves.js";
-import { addDays, isDate, nightsBetween, todayInMorocco } from "../shared/stay.js";
-import { parsePath } from "../shared/pages.js";
+import { addDays, isDate, nightsBetween, todayHere } from "../shared/stay.js";
+import { parsePath, pathTo } from "../shared/pages.js";
+import { slugOf } from "../shared/property.js";
 
-const COAST = { lat: 30.51, lon: -9.7 }; // just offshore of Tamraght
 let waves = null;
 let wavesLoading = null;
 let wavesFailed = 0;
 /** One forecast request serves every visitor for 15 minutes. */
 async function getWaves() {
   if (!wavesAllowed()) fail("waves_off", 404);
+  const { seaLatitude: lat, seaLongitude: lon, timeZone } = settings();
+  const point = `${lat},${lon},${timeZone}`;
+  if (waves?.point !== point) waves = null;
   if (waves && Date.now() - waves.saved < 15 * 6e4) return waves;
-  if (Date.now() - wavesFailed > 6e4) wavesLoading ||= fetchWaves(COAST, env.waveKey).then((w) => (waves = w)).catch((error) => { wavesFailed = Date.now(); throw error; }).finally(() => { wavesLoading = null; });
+  if (Date.now() - wavesFailed > 6e4) wavesLoading ||= fetchWaves({ lat, lon, timeZone }, env.waveKey).then((w) => (waves = { ...w, point })).catch((error) => { wavesFailed = Date.now(); throw error; }).finally(() => { wavesLoading = null; });
   try { return await (wavesLoading || fail("waves", 503)); } catch (error) {
     if (waves && Date.now() - waves.saved < 6 * 36e5) return waves; // slightly old beats nothing
     throw error;
@@ -55,7 +59,7 @@ export function createApp({ dist } = {}) {
     res.set("Cache-Control", "public, max-age=300").json(w);
   });
   api.get("/availability", limit(120, 5), (req, res) => {
-    const from = isDate(req.query.from) && req.query.from > todayInMorocco() ? req.query.from : todayInMorocco();
+    const from = isDate(req.query.from) && req.query.from > todayHere() ? req.query.from : todayHere();
     const to = isDate(req.query.to) && req.query.to > from ? req.query.to : addDays(from, 62);
     if (nightsBetween(from, to) > 400) fail("dates");
     res.set("Cache-Control", "no-store").json({ from, to, rooms: availability(from, to) });
@@ -72,7 +76,7 @@ export function createApp({ dist } = {}) {
   api.get("/bookings/:ref", limit(120, 5), (req, res) => { expireHolds(); res.set("Cache-Control", "no-store").json(guestView(mine(req))); });
   api.post("/bookings/:ref/cancel", limit(20, 15), (req, res) => { const b = cancelBooking(mine(req), { by: "guest", reason: req.body.reason }); flushMail(); res.json(guestView(b)); });
   api.post("/bookings/:ref/checkin", limit(20, 15), (req, res) => { const b = mine(req); saveCheckin(b, req.body.guests); res.json(guestView(b)); });
-  api.get("/bookings/:ref/calendar.ics", limit(60, 5), (req, res) => res.set({ "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'attachment; filename="mirava.ics"' }).send(stayCalendar(mine(req))));
+  api.get("/bookings/:ref/calendar.ics", limit(60, 5), (req, res) => res.set({ "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": `attachment; filename="${slugOf(settings())}.ics"` }).send(stayCalendar(mine(req))));
 
   api.post("/message", limit(6, 15), (req, res) => {
     const { subject, email, fields, trap } = req.body;
@@ -89,7 +93,7 @@ export function createApp({ dist } = {}) {
     // Counts pages, not people: no cookie, no address, nothing personal.
     const { lang, page } = parsePath(String(req.body.path || ""));
     if (lang && page !== null && !/bot|crawl|spider|headless/i.test(req.get("user-agent") || "bot"))
-      run("INSERT INTO visits (day, page, lang, count) VALUES (?,?,?,1) ON CONFLICT(day, page, lang) DO UPDATE SET count=count+1", todayInMorocco(), page || "home", lang);
+      run("INSERT INTO visits (day, page, lang, count) VALUES (?,?,?,1) ON CONFLICT(day, page, lang) DO UPDATE SET count=count+1", todayHere(), page || "home", lang);
     res.status(204).end();
   });
   api.use("/admin", adminRouter());
@@ -109,7 +113,8 @@ export function createApp({ dist } = {}) {
     app.use("/assets", express.static(path.join(dist, "assets"), { maxAge: "7d", index: false }), (_req, res) => res.status(404).end());
     app.use(express.static(dist, { index: false }));
     app.get("/{*any}", (req, res) => {
-      const { page } = parsePath(req.path);
+      const { lang, page } = parsePath(req.path);
+      if (lang && offered(lang) !== lang) return res.redirect(302, pathTo(offered(lang), page ?? ""));
       res.status(page === null ? 404 : 200).set("Cache-Control", "no-cache").type("html").send(renderHtml(template, req.originalUrl, baseOf(req)));
     });
   }
@@ -129,7 +134,7 @@ export function startJobs() {
   mkdirSync(path.join(env.dataDir, "backups"), { recursive: true });
   if (!hasPeople()) console.log('\n  Nobody can open the back office yet. Create the first account:\n  npm run owner <sign-in name> "<full name>"\n');
   const safely = (work) => async () => { try { await work(); } catch (error) { console.error(error); } };
-  const daily = safely(() => { purgeCheckins(); purgeSessions(); purgeActivity(); purgeGuests(); purgeMail(); purgePhotos(); if (!existsSync(path.join(env.dataDir, "backups", `mirava-${todayInMorocco()}.db`))) backup(); });
+  const daily = safely(() => { purgeCheckins(); purgeSessions(); purgeActivity(); purgeGuests(); purgeMail(); purgePhotos(); if (!existsSync(path.join(env.dataDir, "backups", `mirava-${todayHere()}.db`))) backup(); });
   const timers = [
     setInterval(safely(() => { expireHolds(); sendReminders(); return flushMail(); }), 3e4),
     setInterval(safely(() => syncFeeds()), 15 * 6e4),

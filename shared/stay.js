@@ -8,7 +8,13 @@ export const addDays = (d, n) => new Date(utc(d) + n * DAY).toISOString().slice(
 export const nightsBetween = (a, b) => Math.round((utc(b) - utc(a)) / DAY);
 /** Every night from a up to, but not including, b. */
 export const eachNight = (a, b) => Array.from({ length: Math.max(0, nightsBetween(a, b)) }, (_, i) => addDays(a, i));
-export const todayInMorocco = () => new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Casablanca" });
+
+let zone = "Africa/Casablanca";
+/** Set once from the property settings. A day starts and ends where the house is, not where the visitor or the server is. */
+export const setTimeZone = (z) => { zone = z; };
+export const dateHere = (when) => when.toLocaleDateString("en-CA", { timeZone: zone });
+export const todayHere = () => dateHere(new Date());
+export const hourHere = () => Number(new Date().toLocaleString("en-GB", { timeZone: zone, hour: "2-digit" }));
 
 /** Beds in a shared room, or whole rooms for a private one. */
 export const unitsNeeded = (room, guests) => (room.kind === "shared" ? guests : Math.ceil(guests / room.capacity));

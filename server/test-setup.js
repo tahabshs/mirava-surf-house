@@ -2,13 +2,13 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { addDays, todayInMorocco } from "../shared/stay.js";
+import { addDays, todayHere } from "../shared/stay.js";
 
 export const folder = mkdtempSync(path.join(tmpdir(), "mirava-"));
 Object.assign(process.env, { DATA_DIR: folder, DATA_KEY: "", SMTP_HOST: "", SITE_URL: "https://example.test", WAVE_API_KEY: "" });
 process.on("exit", () => { try { rmSync(folder, { recursive: true, force: true }); } catch { /* Windows may still hold the file */ } });
 
-export const day = (n) => addDays(todayInMorocco(), n);
+export const day = (n) => addDays(todayHere(), n);
 /** For assert.throws: the error the page would receive. */
 export const code = (c) => (e) => e.code === c;
 /** A different person each time it is spread, because one person may only have a few requests waiting. */

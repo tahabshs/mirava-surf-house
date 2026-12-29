@@ -114,7 +114,7 @@ Your database holds one test booking, so nothing real is at risk today.
 - A test with a mail server that fails, then recovers, delivers each message once.
 - An unreachable calendar keeps its last known dates closed and shows a warning.
 
-## Phase 7: property settings and public site
+## Phase 7: property settings and public site (done)
 
 1. One place for name, logo, address, position, contacts, currency, time zone, languages, times, policy, images and search texts.
 2. Site, e-mails, calendars, exports and search data all read from it.

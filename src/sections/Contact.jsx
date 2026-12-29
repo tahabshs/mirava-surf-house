@@ -5,18 +5,20 @@ import { go } from "../lib/motion.js";
 import { Lines, Swash } from "../components/ui.jsx";
 import { LangSwitch, MORE } from "../components/Nav.jsx";
 import { Link } from "../router.jsx";
+import { site, words } from "../lib/site.js";
+import { Logo } from "../components/Logo.jsx";
 import ContactForm from "../components/ContactForm.jsx";
 
-function Channel({ icon: Icon, label, text, href, soon }) {
-  const Tag = href ? "a" : "div";
+function Channel({ icon: Icon, label, text, href }) {
+  if (!href) return null;
   return (
-    <Tag {...(href && { href, target: "_blank", rel: "noopener noreferrer" })} className="flex items-center gap-4">
+    <a href={href} target="_blank" rel="noopener noreferrer" className="flex items-center gap-4">
       <Icon size={24} aria-hidden="true" />
       <span>
-        <span className={`block text-xl font-semibold ${href ? "link w-fit" : ""}`}>{label}</span>
-        <span className="text-foam/90">{href ? text : soon}</span>
+        <span className="link block w-fit text-xl font-semibold">{label}</span>
+        <span className="text-foam/90">{text}</span>
       </span>
-    </Tag>
+    </a>
   );
 }
 
@@ -32,8 +34,8 @@ export function Contact() {
           <div>
             <p data-rise className="max-w-md text-xl leading-relaxed">{c.p}</p>
             <div data-rise className="mt-10 space-y-6">
-              <Channel icon={MessageCircle} label={c.wa[0]} text={c.wa[1]} soon={c.soon} href={hasWhatsApp ? waLink(c.waMsg) : ""} />
-              <Channel icon={Instagram} label={c.ig[0]} text={c.ig[1]} soon={c.soon} href={SITE.instagramUrl} />
+              <Channel icon={MessageCircle} label={c.wa[0]} text={c.wa[1]} href={hasWhatsApp ? waLink(c.waMsg) : ""} />
+              <Channel icon={Instagram} label={c.ig[0]} text={c.ig[1]} href={SITE.instagramUrl} />
             </div>
             <p data-rise className="mt-10"><Link to="groups" className="link font-semibold">{t.contact.groups}</Link></p>
           </div>
@@ -44,23 +46,32 @@ export function Contact() {
   );
 }
 
+/** The name across the whole footer: the logo, or large letters that always fit the width. */
+function BigName() {
+  const { lang } = useT();
+  const { house } = words(lang);
+  if (site.property.logoWord) return <Logo className="mx-auto w-full max-w-[900px]" loading="lazy" />;
+  return <p className="display text-center text-sand" style={{ fontSize: `clamp(2rem, ${Math.round(130 / Math.max(6, house.length))}vw, 11rem)` }}>{house}</p>;
+}
+
 export function Footer() {
-  const { t } = useT();
+  const { t, lang } = useT();
   return (
     <footer className="gutter relative z-[2] bg-ink pb-24 pt-20 md:pb-10">
-      <img src="/assets/word.webp" alt="Mirava Surfhouse" width="900" height="186" loading="lazy" className="mx-auto w-full max-w-[900px]" />
+      <BigName />
       <div className="mt-16 flex flex-col gap-8 md:flex-row md:items-end md:justify-between">
         <nav aria-label="Footer">
           <ul className="flex max-w-lg flex-wrap gap-x-6 gap-y-2">
             {MORE.map((p) => <li key={p}><Link to={p} className="inline-block py-1 transition-colors hover:text-sun">{t.pages[p]}</Link></li>)}
             <li><a href="#gallery" onClick={go("gallery")} className="inline-block py-1 transition-colors hover:text-sun">{t.nav.gallery}</a></li>
+            {[["Instagram", SITE.instagramUrl], ["Facebook", SITE.facebookUrl], ["TikTok", SITE.tiktokUrl]].map(([name, url]) => url && <li key={name}><a href={url} target="_blank" rel="noopener noreferrer" className="inline-block py-1 transition-colors hover:text-sun">{name}</a></li>)}
             <li><Link to="book" className="inline-block py-1 font-semibold text-sun">{t.nav.book}</Link></li>
           </ul>
         </nav>
         <LangSwitch className="-ms-1.5" />
       </div>
       <div className="mt-8 flex flex-wrap justify-between gap-x-8 gap-y-2 text-sm text-foam/75">
-        <p>© {new Date().getFullYear()} Mirava Surfhouse. {t.foot.rights}</p>
+        <p>© {new Date().getFullYear()} {words(lang).houseFull}. {t.foot.rights}</p>
         <p>{t.loc.addr}</p>
         <ul className="flex flex-wrap gap-x-5 gap-y-1">
           {["terms", "cancellation", "privacy", "legal"].map((p) => <li key={p}><Link to={p} className="hover:text-sun">{t.pages[p]}</Link></li>)}

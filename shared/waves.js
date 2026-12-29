@@ -1,7 +1,6 @@
-// Open-Meteo addresses. The server calls them (one request serves every visitor and the key stays
-// private); the page falls back to the free service when it is hosted without the server.
-export function waveUrls({ lat, lon }, key = "") {
-  const at = `latitude=${lat}&longitude=${lon}&timezone=Africa%2FCasablanca`;
+// Open-Meteo addresses. Only the server calls them: one request serves every visitor and the key stays private.
+export function waveUrls({ lat, lon, timeZone }, key = "") {
+  const at = `latitude=${lat}&longitude=${lon}&timezone=${encodeURIComponent(timeZone)}`;
   const auth = key ? `&apikey=${encodeURIComponent(key)}` : "";
   const host = (name) => `https://${key ? "customer-" : ""}${name}.open-meteo.com/v1`;
   return {

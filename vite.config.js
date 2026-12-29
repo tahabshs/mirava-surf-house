@@ -2,8 +2,8 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 /** `npm run dev` runs the booking server inside Vite, so one command starts everything. */
-const miravaServer = () => ({
-  name: 'mirava-server',
+const bookingServer = () => ({
+  name: 'booking-server',
   apply: 'serve',
   async configureServer(server) {
     process.env.LOCAL_PORT ||= String(server.config.server.port || 5173) // links in test e-mails open this server
@@ -20,6 +20,6 @@ const miravaServer = () => ({
 })
 
 export default defineConfig({
-  plugins: [react(), miravaServer()],
+  plugins: [react(), bookingServer()],
   server: { watch: { ignored: ['**/data/**'] } },
 })

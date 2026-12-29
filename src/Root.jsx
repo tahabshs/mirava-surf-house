@@ -1,8 +1,9 @@
 import { Component, lazy, Suspense, useEffect } from "react";
-import { PAGES, pageTitle } from "../shared/pages.js";
+import { pageMeta } from "../shared/pages.js";
 import App from "./App.jsx";
 import { useT } from "./i18n/index.jsx";
-import { site } from "./lib/site.js";
+import { site, words } from "./lib/site.js";
+import { Logo } from "./components/Logo.jsx";
 import { Tide, useRoute } from "./router.jsx";
 
 const Pages = lazy(() => import("./pages/Pages.jsx"));
@@ -18,7 +19,7 @@ class Rescue extends Component {
     return (
       <div className="grid min-h-screen place-items-center bg-ink p-8 text-center">
         <div>
-          <img src="/assets/mark.webp" alt="Mirava Surfhouse" className="mx-auto w-48" />
+          <Logo kind="mark" className="mx-auto w-48 text-3xl text-foam" />
           <button type="button" onClick={() => window.location.reload()} className="btn mt-8 text-ink">{this.props.label}</button>
         </div>
       </div>
@@ -30,8 +31,9 @@ export default function Root() {
   const { page } = useRoute();
   const { lang, t } = useT();
   useEffect(() => {
-    document.title = page === "admin" ? "Mirava back office" : pageTitle(page ?? "", lang);
-    document.querySelector('meta[name="description"]')?.setAttribute("content", PAGES[page || ""]?.[lang][1] || "");
+    const { title, description } = page === "admin" ? { title: `${words(lang).house} back office`, description: "" } : pageMeta(page ?? "", lang, site);
+    document.title = title;
+    document.querySelector('meta[name="description"]')?.setAttribute("content", description);
   }, [page, lang]);
   useEffect(() => {
     if (site.online && page !== null && page !== "admin")

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { addDays, eachNight } from "../../shared/stay.js";
 import { LateCalendar } from "./errors.jsx";
-import { Box, Btn, call, Head, mad, nameOf, shortDate, useAdmin, useCan, useLoad, useTr } from "./kit.jsx";
+import { Box, Btn, call, Head, money, nameOf, shortDate, useAdmin, useCan, useLoad, useTr } from "./kit.jsx";
 
 const CHECKS = {
   rooms: ["Replace the example rooms with yours (Rooms)", "Remplacer les chambres d’exemple par les vôtres (Chambres)"],
@@ -106,7 +106,7 @@ export default function Today() {
   };
   const row = (b, right) => <li key={b.id}><button type="button" onClick={() => open("bookings", b.id)} className="flex w-full items-center justify-between gap-4 py-2.5 text-start hover:underline"><span><strong>{b.name}</strong>{b.guests && <span className="text-ink/75">, {b.guests} pers.</span>}</span><span className="shrink-0">{right}</span></button></li>;
   const list = (title, rows, right, count = rows.length) => <Box title={<>{title}{count > 0 && <span className="ms-2 rounded bg-sun px-2 py-0.5 text-sm">{count}</span>}</>}>{rows.length ? <ul className="divide-y divide-ink/10">{rows.map((b) => row(b, right(b)))}</ul> : <p className="text-ink/75">{tr("None", "Aucun")}</p>}</Box>;
-  const due = (b) => (b.balance ? `${tr("due", "reste")} ${mad(b.balance)}` : tr("paid", "payé"));
+  const due = (b) => (b.balance ? `${tr("due", "reste")} ${money(b.balance)}` : tr("paid", "payé"));
   const free = o.tonight.reduce((n, r) => n + r.free, 0), places = o.tonight.reduce((n, r) => n + r.units, 0);
   const figures = [
     [o.inHouse, tr("guests in the house", "clients sur place"), "planning"], [o.arriving.length, tr("arrivals to record", "arrivées à enregistrer"), "planning"], [o.leaving.length, tr("departures to record", "départs à enregistrer"), "planning"],
@@ -130,18 +130,18 @@ export default function Today() {
         {list(tr("To check out", "Départs à enregistrer"), o.leaving, (b) => (b.balance ? <strong className="text-clay">{due(b)}</strong> : due(b)))}
         {list(tr("Next arrivals", "Prochaines arrivées"), o.upcoming, (b) => shortDate(b.arrival, lang), 0)}
         <Box title={tr("Still to be paid", "Reste à encaisser")}>
-          <p className="text-3xl font-bold">{mad(o.owed.amount)}</p>
+          <p className="text-3xl font-bold">{money(o.owed.amount)}</p>
           <p className="mb-2 mt-1">{tr(`${o.owed.count} booking(s), ${o.owed.unpaid} with nothing received yet`, `${o.owed.count} réservation(s), dont ${o.owed.unpaid} sans aucun paiement`)}</p>
-          {o.owing.length > 0 && <ul className="divide-y divide-ink/10 border-t border-ink/10">{o.owing.map((b) => row(b, b.status === "CHECKED_OUT" ? <strong className="text-clay">{mad(b.balance)}, {tr("left", "parti")}</strong> : mad(b.balance)))}</ul>}
+          {o.owing.length > 0 && <ul className="divide-y divide-ink/10 border-t border-ink/10">{o.owing.map((b) => row(b, b.status === "CHECKED_OUT" ? <strong className="text-clay">{money(b.balance)}, {tr("left", "parti")}</strong> : money(b.balance)))}</ul>}
           {o.owed.count > o.owing.length && <button type="button" className="mt-3 text-sm underline" onClick={() => open("bookings", "owing")}>{tr("See all", "Tout voir")}</button>}
         </Box>
         <div className="flex flex-col gap-5 md:col-span-2 md:flex-row xl:col-span-1 xl:flex-col [&>*]:flex-1 xl:[&>*]:flex-none">
-        {o.refunds.length > 0 && list(tr("Refunds to make", "Remboursements à faire"), o.refunds, (b) => mad(b.refund_due))}
+        {o.refunds.length > 0 && list(tr("Refunds to make", "Remboursements à faire"), o.refunds, (b) => money(b.refund_due))}
         {o.month && (
           <Box title={month}>
             <dl className="space-y-4">
-              <div><dt>{tr("Money received", "Argent reçu")}</dt><dd className="text-2xl font-bold">{mad(o.month.received)}</dd>{o.month.refunded > 0 && <dd className="text-sm">{tr("given back:", "rendu :")} {mad(o.month.refunded)}</dd>}</div>
-              <div><dt>{tr("Value of the stays arriving this month", "Valeur des séjours qui arrivent ce mois-ci")}</dt><dd className="text-2xl font-bold">{mad(o.month.value)}</dd><dd className="text-sm">{tr(`${o.month.stays} stay(s), ${o.month.guests} guest(s)`, `${o.month.stays} séjour(s), ${o.month.guests} client(s)`)}</dd></div>
+              <div><dt>{tr("Money received", "Argent reçu")}</dt><dd className="text-2xl font-bold">{money(o.month.received)}</dd>{o.month.refunded > 0 && <dd className="text-sm">{tr("given back:", "rendu :")} {money(o.month.refunded)}</dd>}</div>
+              <div><dt>{tr("Value of the stays arriving this month", "Valeur des séjours qui arrivent ce mois-ci")}</dt><dd className="text-2xl font-bold">{money(o.month.value)}</dd><dd className="text-sm">{tr(`${o.month.stays} stay(s), ${o.month.guests} guest(s)`, `${o.month.stays} séjour(s), ${o.month.guests} client(s)`)}</dd></div>
             </dl>
             <button type="button" className="mt-3 text-sm underline" onClick={() => open("reports")}>{tr("All reports", "Tous les rapports")}</button>
           </Box>

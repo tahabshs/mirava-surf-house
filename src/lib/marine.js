@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, site } from "./site.js";
 import { stage } from "./stage.js";
 
-const KEY = "mirava-waves";
+const KEY = "house-waves";
 const FRESH = 15 * 60 * 1000;
 
 async function load() {

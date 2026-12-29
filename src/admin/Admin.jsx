@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Admin as Context, AskDialog, call } from "./kit.jsx";
+import { Logo } from "../components/Logo.jsx";
 import { explain } from "./errors.jsx";
 import Board from "./Board.jsx";
 import Bookings from "./Bookings.jsx";
@@ -74,7 +75,7 @@ export default function AdminApp() {
       <div className="min-h-screen bg-foam text-ink lg:grid lg:grid-cols-[220px_1fr]">
         <aside className="bg-ink text-foam lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto">
           <div className="flex items-center justify-between gap-4 p-4 lg:block">
-            <img src="/assets/word.webp" alt="Mirava" className="h-6 w-auto" />
+            <Logo className="h-6 w-auto text-xl" />
             <div className="flex flex-wrap justify-end gap-x-4 gap-y-1 text-sm lg:mt-3 lg:justify-start">
               <button type="button" onClick={() => setChoosing(true)} title={tr("Change my password", "Changer mon mot de passe")} className="font-semibold underline lg:w-full lg:text-start">{session.user.name}</button>
               <button type="button" onClick={() => setLang(lang === "fr" ? "en" : "fr")} className="underline">{lang === "fr" ? "English" : "Français"}</button>

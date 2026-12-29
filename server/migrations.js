@@ -212,7 +212,7 @@ ALTER TABLE outbox ADD COLUMN next_try TEXT NOT NULL DEFAULT '';
 ALTER TABLE outbox ADD COLUMN expires TEXT NOT NULL DEFAULT '';
 ALTER TABLE outbox ADD COLUMN gave_up TEXT;
 ALTER TABLE outbox ADD COLUMN aside INTEGER NOT NULL DEFAULT 0; -- the team has dealt with it
-UPDATE outbox SET message_id = '<' || lower(hex(randomblob(12))) || '@mirava>', expires = strftime('%Y-%m-%dT%H:%M:%fZ', created, '+2 days');
+UPDATE outbox SET message_id = '<' || lower(hex(randomblob(12))) || '@house.local>', expires = strftime('%Y-%m-%dT%H:%M:%fZ', created, '+2 days');
 UPDATE outbox SET gave_up = expires, aside = 1 WHERE sent IS NULL AND expires <= ${SQL_NOW}; -- too old already before this step
 CREATE UNIQUE INDEX outbox_once ON outbox(once) WHERE once IS NOT NULL;
 CREATE INDEX outbox_waiting ON outbox(next_try) WHERE sent IS NULL AND gave_up IS NULL;
@@ -220,8 +220,14 @@ CREATE INDEX outbox_booking ON outbox(booking_id);
 ALTER TABLE feeds ADD COLUMN last_try TEXT;
 `;
 
+/** 7. A request sent twice because the answer got lost is one request. */
+const ONE_REQUEST = `
+ALTER TABLE bookings ADD COLUMN attempt TEXT; -- chosen at random by the guest's browser
+CREATE UNIQUE INDEX bookings_attempt ON bookings(attempt) WHERE attempt IS NOT NULL;
+`;
+
 /** Each step is a text of SQL, or a function when the data itself has to be rewritten. */
-export const MIGRATIONS = [FIRST_TABLES, MANUAL_PAYMENTS, SAFE_BOOKINGS, accounts, dailyWork, MAIL_AND_CALENDARS];
+export const MIGRATIONS = [FIRST_TABLES, MANUAL_PAYMENTS, SAFE_BOOKINGS, accounts, dailyWork, MAIL_AND_CALENDARS, ONE_REQUEST];
 
 const versionOf = (db) => db.prepare("PRAGMA user_version").get().user_version;
 
@@ -243,7 +249,7 @@ export function copyDatabase(db, file) {
 /** Brings the database to the current version. Each step fully succeeds or leaves the data as it was. */
 export function migrate(db, { backupDir, steps = MIGRATIONS, log = console.log, seal } = {}) {
   let version = versionOf(db);
-  if (version > steps.length) throw new Error(`This database is at version ${version}, but this copy of Mirava only knows version ${steps.length}. Install the newer version of the site.`);
+  if (version > steps.length) throw new Error(`This database is at version ${version}, but this copy of the site only knows version ${steps.length}. Install the newer version of the site.`);
   if (version === steps.length) return version;
   const hasData = db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE type='table'").get().n > 0;
   if (hasData && backupDir) {

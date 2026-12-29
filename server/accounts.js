@@ -2,10 +2,11 @@
 import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { ApiError, fail, text } from "./bookings.js";
-import { all, get, insert, now, run, transaction, update } from "./db.js";
+import { all, get, insert, now, run, settings, transaction, update } from "./db.js";
 import { logActivity } from "./history.js";
 import { ROLES } from "./roles.js";
 import { disguise } from "./vault.js";
+import { slugOf } from "../shared/property.js";
 
 const ago = (ms) => new Date(Date.now() - ms).toISOString();
 const later = (ms) => ago(-ms);
@@ -38,7 +39,7 @@ function checkPassword(password, user) {
   const p = typeof password === "string" ? password.normalize("NFKC") : "";
   const low = p.toLowerCase();
   if (p.length < MIN_LENGTH || p.length > 200) fail("password_length");
-  if (new Set(low).size < 6 || low.includes(user.login.toLowerCase()) || /^(password|motdepasse|azerty|qwerty|mirava|123456)/.test(low)) fail("password_weak");
+  if (new Set(low).size < 6 || low.includes(user.login.toLowerCase()) || low.startsWith(slugOf(settings())) || /^(password|motdepasse|azerty|qwerty|123456)/.test(low)) fail("password_weak");
 }
 
 const LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"; // no characters that look alike
