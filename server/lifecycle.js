@@ -1,7 +1,9 @@
 // The life of a booking after it is created: every status change and every modification goes through here.
 import { all, get, now, transaction, update } from "./db.js";
 import { byId, fail, hasPlace, isHolding, quote, refundFor, takenByNight, text, validEmail } from "./bookings.js";
+import { relinkGuest } from "./guests.js";
 import { logEvent } from "./history.js";
+import { choosePlaces, guestsInPlaces, labelsOf, toClean } from "./places.js";
 import { mailBooking } from "./mail.js";
 import { eachNight, todayInMorocco } from "../shared/stay.js";
 
@@ -85,21 +87,37 @@ export function cancelBooking(b, { by, refund, reason }, author = "Guest") {
   });
 }
 
-export const checkIn = (b, author) => move(b.id, "CHECKED_IN", author, {
+/** `places`: the numbered beds or rooms given to the guests, if the house uses them. */
+export const checkIn = (b, author, { places } = {}) => move(b.id, "CHECKED_IN", author, {
   action: "checked_in",
   guard: (x) => {
     if (x.status !== "CONFIRMED") fail("not_active", 409);
     if (todayInMorocco() < x.arrival) fail("too_early", 409);
     if (todayInMorocco() >= x.departure) fail("past");
   },
+  set: (x) => ({ places: choosePlaces(x, places) }), data: (x) => { const given = labelsOf(choosePlaces(x, places)); return given ? { places: given } : {}; },
+});
+/** Moves guests who are in the house to other beds or rooms of the same kind. */
+export const movePlaces = (b, { places }, author) => transaction(() => {
+  const x = byId(b.id);
+  if (x.status !== "CHECKED_IN") fail("not_active", 409);
+  const next = choosePlaces(x, places);
+  toClean(x.places.filter((id) => !next.includes(id)), author);
+  update("bookings", x.id, { places: next });
+  logEvent(x.id, "places", author, { places: labelsOf(next) });
+  return byId(x.id);
 });
 /** A place left before the end is free again from that night. */
 const freedToday = (x) => ({ left_on: todayInMorocco() < x.departure ? todayInMorocco() : null });
-export const checkOut = (b, author) => move(b.id, "CHECKED_OUT", author, { action: "checked_out", set: freedToday });
+export const checkOut = (b, author) => move(b.id, "CHECKED_OUT", author, { action: "checked_out", set: (x) => { toClean(x.places, author); return freedToday(x); } });
 export const markNoShow = (b, author) => move(b.id, "NO_SHOW", author, {
   action: "no_show", guard: (x) => { if (todayInMorocco() < x.arrival) fail("too_early", 409); }, set: freedToday,
 });
-export const undoStep = (b, author) => move(b.id, UNDO[b.status] || fail("not_active", 409), author, { action: "undone", set: () => ({ left_on: null }) });
+export const undoStep = (b, author) => move(b.id, UNDO[b.status] || fail("not_active", 409), author, {
+  action: "undone",
+  // Back in the house: the same beds, unless someone else has them now. Back to expected: no beds yet.
+  set: (x) => { const here = guestsInPlaces(x.test); return { left_on: null, places: UNDO[x.status] === "CHECKED_IN" && !x.places.some((id) => here[id]) ? x.places : [] }; },
+});
 
 /** Requests left unanswered give their places back. */
 export const expireHolds = () => transaction(() =>
@@ -160,7 +178,9 @@ export function changeStay(b, input, author) {
     const facts = Object.fromEntries(FACTS.filter((k) => before[k] !== row[k]).map((k) => [k, [before[k], row[k]]]));
     const activities = JSON.stringify(before.lines.filter((l) => l.type === "extra")) !== JSON.stringify(row.lines.filter((l) => l.type === "extra"));
     if (!Object.keys(facts).length && !activities) return before;
-    update("bookings", b.id, row);
+    const keep = row.room_id === before.room_id ? before.places.slice(0, row.units) : [];
+    if (before.status === "CHECKED_IN") toClean(before.places.filter((id) => !keep.includes(id)), author);
+    update("bookings", b.id, { ...row, places: keep });
     logEvent(b.id, "changed", author, { ...facts, ...(activities && { activities }), ...(toReturn && { refund: toReturn }), reason: text(input.reason, 500) });
     const fresh = byId(b.id);
     if (fresh.email) mailBooking("changed", fresh);
@@ -175,7 +195,7 @@ export function changeContact(b, input, author) {
   if (row.email && !validEmail(row.email)) fail("email");
   return transaction(() => {
     const fields = Object.keys(row).filter((k) => row[k] !== b[k]);
-    if (fields.length) { update("bookings", b.id, row); logEvent(b.id, "contact", author, { fields }); }
+    if (fields.length) { update("bookings", b.id, row); relinkGuest(byId(b.id)); logEvent(b.id, "contact", author, { fields }); }
     return byId(b.id);
   });
 }

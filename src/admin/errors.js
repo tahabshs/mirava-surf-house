@@ -15,6 +15,8 @@ const ERRORS = {
   check_channel: ["Airbnb or Booking also shows a stay on these nights. Check there, then confirm.", "Airbnb ou Booking indique aussi un séjour à ces dates. Vérifiez chez eux, puis confirmez."],
   price_changed: ["The price or the booking has just changed. Check it again.", "Le prix ou la réservation vient de changer. Vérifiez à nouveau."], not_found: ["This no longer exists.", "Cela n’existe plus."],
   not_ready: ["Finish the list first.", "Terminez d’abord la liste."], amount: ["Check the amount.", "Vérifiez le montant."], image: ["This file could not be read as a photo.", "Ce fichier n’a pas pu être lu comme une photo."],
+  places: ["One of these beds or rooms was just taken. Choose again.", "Un de ces lits ou chambres vient d’être pris. Choisissez à nouveau."], period: ["Choose a period of three years at most.", "Choisissez une période de trois ans au maximum."],
+  guest_expected: ["This guest has a request, a stay to come or is in the house. Erase their details afterwards.", "Ce client a une demande, un séjour à venir ou est sur place. Effacez ses données après."], refund_open: ["A refund to this guest is still to be made.", "Un remboursement est encore dû à ce client."],
   name: ["Enter the guest’s name.", "Indiquez le nom du client."], room: ["Choose a room.", "Choisissez une chambre."], not_active: ["This booking has changed. Reload it.", "Cette réservation a changé. Rechargez-la."], server: ["The server had a problem.", "Le serveur a rencontré un problème."],
 };
 

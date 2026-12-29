@@ -4,7 +4,7 @@ import { Box, Btn, call, Empty, Field, Head, useAdmin, useLoad, useTr } from "./
 const ROLE = {
   OWNER: ["Owner", "Propriétaire", "Everything, including accounts and backups", "Tout, y compris les comptes et les sauvegardes"],
   ADMIN: ["Administrator", "Administrateur", "Everything except accounts, backups and opening the site", "Tout, sauf les comptes, les sauvegardes et l’ouverture du site"],
-  STAFF: ["Team", "Équipe", "Reservations, calendar, arrivals and departures, messages, writing down payments", "Réservations, calendrier, arrivées et départs, messages, paiements reçus"],
+  STAFF: ["Team", "Équipe", "Reservations, calendar, arrivals and departures, housekeeping, guests, messages, writing down payments", "Réservations, calendrier, arrivées et départs, ménage, clients, messages, paiements reçus"],
 };
 const when = (iso, lang) => new Date(iso).toLocaleString(lang === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -27,6 +27,7 @@ const ACTION = {
   signed_in: ["Signed in", "Connexion"], sign_in_failed: ["Wrong password", "Mot de passe incorrect"], password_changed: ["Changed their password", "A changé son mot de passe"], password_reset: ["Gave a temporary password", "A donné un mot de passe provisoire"],
   person_added: ["Added a person", "A ajouté une personne"], person_changed: ["Changed an account", "A modifié un compte"], identity_seen: ["Opened identity details", "A ouvert des pièces d’identité"], settings_changed: ["Changed settings", "A modifié les réglages"],
   mode_changed: ["Switched the site mode", "A changé le mode du site"], photo_added: ["Added a photo", "A ajouté une photo"], exported: ["Downloaded an export", "A téléchargé un export"], backup_downloaded: ["Downloaded a backup", "A téléchargé une sauvegarde"],
+  guest_note: ["Changed the note about a guest", "A modifié la note d’un client"], guest_erased: ["Erased a guest’s details", "A effacé les données d’un client"],
 };
 
 function Activity() {
@@ -37,7 +38,7 @@ function Activity() {
   if (!list) return null;
   const more = () => call("/activity?before=" + list.at(-1).id).then((older) => { setList([...list, ...older]); if (older.length < 100) setEnd(true); }, say);
   const about = ({ action, data: d }) => (DEED[action] ? `${tr(...(TABLE[d.table] || [d.table, d.table]))}, ${tr(...DEED[action])}` : tr(...(ACTION[action] || [action, action])));
-  const detail = ({ data: d }) => [d.title, d.name, d.renamed && `→ ${d.renamed}`, d.ref, d.role && tr(...(ROLE[d.role] || [d.role, d.role])), d.active === 0 && tr("closed", "fermé"), d.active === 1 && tr("reopened", "rouvert"), d.start && `${d.start} – ${d.end}`, d.fields?.join(", "), d.file, d.mode].filter(Boolean).join(" · ");
+  const detail = ({ data: d }) => [d.title, d.name, d.renamed && `→ ${d.renamed}`, d.ref, d.role && tr(...(ROLE[d.role] || [d.role, d.role])), d.active === 0 && tr("closed", "fermé"), d.active === 1 && tr("reopened", "rouvert"), d.start && `${d.start} – ${d.end}`, d.fields?.join(", "), d.bookings?.join(", "), d.file, d.mode].filter(Boolean).join(" · ");
   return (
     <Box title={tr("Activity", "Activité")} className="mt-8">
       <p className="mb-4 text-sm text-ink/75">{tr("Everything done outside bookings. Each booking has its own history. Lines cannot be changed, and are kept for one year.", "Tout ce qui se fait hors des réservations. Chaque réservation a son propre historique. Les lignes ne peuvent pas être modifiées et sont gardées un an.")}</p>

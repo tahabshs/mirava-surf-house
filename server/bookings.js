@@ -2,6 +2,7 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { all, get, insert, now, run, settings, transaction } from "./db.js";
 import { logEvent } from "./history.js";
+import { linkGuest } from "./guests.js";
 import { disguise, seal } from "./vault.js";
 import { mailBooking, mailStatus } from "./mail.js";
 import { addDays, eachNight, isDate, MAX_GUESTS, MAX_NIGHTS, nightPrice, nightsBetween, refundPercent, todayInMorocco, unitsNeeded } from "../shared/stay.js";
@@ -15,6 +16,8 @@ export class ApiError extends Error {
 }
 export const fail = (code, status, extra) => { throw new ApiError(code, status, extra); };
 
+/** Stays that count in the figures, for a WHERE. */
+export const SOLD = "('CONFIRMED','CHECKED_IN','CHECKED_OUT')";
 const inFuture = (ms) => new Date(Date.now() + ms).toISOString();
 const isTest = () => (settings().mode === "live" ? 0 : 1);
 
@@ -167,6 +170,7 @@ export function createBooking(input, { address = "" } = {}) {
       hold_until: inFuture(settings().requestHours * 36e5), asked_from: from,
     });
     logEvent(id, "created", "Guest", { total: q.total });
+    linkGuest(byId(id));
     const booking = byId(id);
     mailBooking("requested", booking);
     mailBooking("house_request", booking);
@@ -179,13 +183,16 @@ export function createManual(input, author) {
   return transaction(() => {
     const q = quote(input, { staff: true });
     const name = personName(input.name);
+    const email = text(input.email, 200);
     if (name.length < 2) fail("name");
+    if (email && !validEmail(email)) fail("email");
     const id = insert("bookings", {
       ref: newRef(), token: randomBytes(18).toString("base64url"), created: now(), status: "CONFIRMED", test: isTest(), source: "manual",
       lang: ["en", "fr", "ar"].includes(input.lang) ? input.lang : "fr", profile: q.profile, arrival: q.arrival, departure: q.departure, guests: q.guests, room_id: q.roomId,
-      units: q.units, name, email: text(input.email, 200), phone: text(input.phone, 40), notes: text(input.notes, 1500), lines: q.lines, promo: q.promo, total: q.total, deposit: q.deposit,
+      units: q.units, name, email, phone: text(input.phone, 40), notes: text(input.notes, 1500), lines: q.lines, promo: q.promo, total: q.total, deposit: q.deposit,
     });
     logEvent(id, "created", author, { total: q.total });
+    linkGuest(byId(id));
     return byId(id);
   });
 }

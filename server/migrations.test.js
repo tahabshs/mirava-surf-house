@@ -94,3 +94,20 @@ test("a new, empty database needs no backup", () => {
   assert.equal(existsSync(path.join(dir, "backups")), false);
   assert.ok(existsSync(copyDatabase(db, path.join(dir, "it's a copy.db"))));
 });
+
+test("old bookings are linked to people without mixing two of them", () => {
+  const { db, backups } = oldDatabase();
+  const who = db.prepare("UPDATE bookings SET name=?, email=?, phone=? WHERE id=?");
+  who.run("Nora Alaoui", "nora@example.test", "+212 612 345 678", 1);
+  who.run("N. Alaoui", "NORA@example.test", "", 2); // same e-mail
+  who.run("Nora", "", "0612345678", 3); // same phone and first name, no e-mail
+  who.run("Omar Alaoui", "", "0612345678", 4); // same phone, someone else
+  who.run("Nora Alaoui", "other@example.test", "0612345678", 5); // another e-mail
+  who.run("Walk-in", "", "", 6);
+  migrate(db, { backupDir: backups, log: quiet, seal });
+  const ids = db.prepare("SELECT guest_id FROM bookings ORDER BY id").all().map((b) => b.guest_id);
+  assert.deepEqual([ids[1], ids[2]], [ids[0], ids[0]]);
+  assert.equal(new Set(ids).size, 4);
+  assert.equal(db.prepare("SELECT name FROM guests WHERE id=?").get(ids[0]).name, "Nora Alaoui");
+  db.close();
+});

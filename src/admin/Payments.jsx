@@ -4,6 +4,8 @@ import { Btn, call, Field, mad, PaymentStatus, shortDate, useAdmin, useCan, useT
 
 const KINDS = { payment: ["Payment", "Paiement"], deposit: ["Deposit", "Acompte"], refund: ["Refund", "Remboursement"] };
 const METHODS = { cash: ["Cash", "Espèces"], transfer: ["Bank transfer", "Virement"], card: ["Card", "Carte"], other: ["Other", "Autre"] };
+/** The house's own methods keep the name it gave them. */
+export const methodName = (k, tr) => (METHODS[k] ? tr(...METHODS[k]) : k);
 const blank = () => ({ kind: "payment", amount: "", paidOn: todayInMorocco(), method: "cash", reference: "", note: "", adjustment: "" });
 
 /** Money received and given back for one booking. The site records it; it never moves money. */
@@ -31,7 +33,7 @@ export default function Payments({ booking: b, onSaved }) {
     { k: "kind", label: tr("Type", "Type"), type: "select", options: Object.keys(KINDS).filter((k) => k !== "refund" || (money && b.paid > 0)).map((k) => [k, word(KINDS, k)]) },
     { k: "amount", label: tr("Amount in MAD", "Montant en MAD"), type: "number" },
     { k: "paidOn", label: tr("Date", "Date"), type: "date" },
-    { k: "method", label: tr("Method", "Mode"), type: "select", options: b.methods.map((m) => [m, word(METHODS, m)]) },
+    { k: "method", label: tr("Method", "Mode"), type: "select", options: b.methods.map((m) => [m, methodName(m, tr)]) },
     { k: "reference", label: tr("Reference", "Référence") },
     { k: "note", label: tr("Note", "Note") },
     ...(over !== null && line.kind !== "refund" ? [{ k: "adjustment", wide: true, label: tr(`Only ${mad(over)} is owed. Why accept more?`, `Seulement ${mad(over)} sont dus. Pourquoi accepter plus ?`) }] : []),
@@ -47,7 +49,7 @@ export default function Payments({ booking: b, onSaved }) {
             <tr key={p.id} className={`border-t border-ink/15 align-top ${corrected.has(p.id) ? "text-ink/65 line-through" : ""}`}>
               <td className="whitespace-nowrap py-2 pe-4">{shortDate(p.paid_on, lang)}</td>
               <td className="py-2 pe-4">{word(KINDS, p.kind)}{p.corrects && ` (${tr("correction", "correction")})`}</td>
-              <td className="py-2 pe-4">{word(METHODS, p.method)}</td>
+              <td className="py-2 pe-4">{methodName(p.method, tr)}</td>
               <td className="py-2 pe-4">{[p.reference, p.note, p.adjustment !== p.note && p.adjustment].filter(Boolean).join(" · ")}</td>
               <td className="py-2 pe-4">{p.author}</td>
               <td className="whitespace-nowrap py-2 pe-4 text-end font-semibold">{mad(p.amount)}</td>

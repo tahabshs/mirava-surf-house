@@ -7,7 +7,7 @@ export function publicSite() {
   const s = settings();
   return {
     mode: s.mode,
-    rooms: all("SELECT id, kind, units, capacity, price, bath, name, text, photos FROM rooms WHERE active=1 ORDER BY sort, id"),
+    rooms: all("SELECT id, kind, units, capacity, price, bath, name, text, photos, facilities FROM rooms WHERE active=1 ORDER BY sort, id"),
     activities: all("SELECT id, category, price, unit, moment, name, text FROM activities WHERE active=1 ORDER BY sort, id"),
     events: all("SELECT id, date, time, title, text FROM events WHERE date>=? ORDER BY date, time LIMIT 40", todayInMorocco()),
     seasons: all("SELECT id, name, start, end, percent, prices FROM seasons ORDER BY start"),

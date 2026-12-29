@@ -90,7 +90,7 @@ Your database holds one test booking, so nothing real is at risk today.
 - A cookie copied before signing out no longer works.
 - No CRITICAL or HIGH security finding remains open.
 
-## Phase 5: back office
+## Phase 5: back office (done)
 
 1. Dashboard: arrivals, departures, requests, occupancy, unpaid balances. Booking value and money received shown separately.
 2. Reservations: search, filters, sorting, pages, details, changes, history.

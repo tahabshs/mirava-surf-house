@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowUpRight } from "lucide-react";
+import { facilityName } from "../../shared/facilities.js";
 import { useT } from "../i18n/index.jsx";
 import { fill } from "../i18n/usePages.js";
 import { formatDate, formatMetres } from "../lib/format.js";
@@ -18,6 +19,7 @@ import { BookButton, Money, PageTitle, Photo, PriceList, useLocal } from "./part
 
 function RoomRow({ room, index, copy }) {
   const local = useLocal();
+  const { lang } = useT();
   const immersive = useImmersive();
   const r = copy.rooms;
   const shared = room.kind === "shared";
@@ -46,6 +48,7 @@ function RoomRow({ room, index, copy }) {
           <li>{fill(shared ? r.beds : r.rooms, { n: room.units })}{!shared && `, ${fill(r.sleeps, { n: room.capacity })}`}</li>
           <li>{room.bath === "shared" ? r.bathShared : r.bathPrivate}</li>
         </ul>
+        {room.facilities.length > 0 && <ul className="mt-6 grid max-w-lg gap-x-8 border-t border-ink/25 sm:grid-cols-2">{room.facilities.map((f) => <li key={f} className="border-b border-ink/25 py-2.5">{facilityName(f, lang)}</li>)}</ul>}
         <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-5">
           <p className="text-lg">{copy.common.from} <Money value={room.price} className="display text-3xl" /> <span className="block">/ {copy.common.night}, {shared ? copy.common.bed : copy.common.room}</span></p>
           <BookButton query={`?room=${room.id}`}>{r.check}</BookButton>

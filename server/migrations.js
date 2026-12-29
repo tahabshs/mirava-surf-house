@@ -172,8 +172,38 @@ function accounts(db, { seal }) {
   for (const c of db.prepare("SELECT booking_id, data FROM checkins").all()) write.run(seal(JSON.parse(c.data), c.booking_id), c.booking_id);
 }
 
+/** 5. Numbered beds and rooms with their cleaning state, guests as people, maintenance closures, what a room offers. */
+const DAILY_WORK = `
+ALTER TABLE rooms ADD COLUMN facilities TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE blocks ADD COLUMN kind TEXT NOT NULL DEFAULT 'closed' CHECK (kind IN ('closed','maintenance'));
+CREATE TABLE places (
+  id INTEGER PRIMARY KEY, room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE, label TEXT NOT NULL, sort INTEGER NOT NULL,
+  state TEXT NOT NULL DEFAULT 'READY' CHECK (state IN ('READY','TO_CLEAN')), note TEXT NOT NULL DEFAULT '', changed TEXT, author TEXT NOT NULL DEFAULT '');
+CREATE INDEX places_room ON places(room_id, sort);
+ALTER TABLE bookings ADD COLUMN places TEXT NOT NULL DEFAULT '[]'; -- where the guests sleep, chosen on arrival
+CREATE TABLE guests (id INTEGER PRIMARY KEY, created TEXT NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '');
+CREATE INDEX guests_email ON guests(email COLLATE NOCASE);
+ALTER TABLE bookings ADD COLUMN guest_id INTEGER REFERENCES guests(id);
+CREATE INDEX bookings_guest ON bookings(guest_id);
+CREATE INDEX bookings_created ON bookings(created);
+CREATE INDEX payments_paid_on ON payments(paid_on);
+`;
+/** Bookings with the same e-mail belong to one person; so do those with the same phone and first name when one of them has no e-mail. */
+function dailyWork(db) {
+  db.exec(DAILY_WORK);
+  const people = [];
+  const add = db.prepare("INSERT INTO guests (created, name, email, phone) VALUES (?,?,?,?)");
+  const link = db.prepare("UPDATE bookings SET guest_id=? WHERE id=?");
+  for (const b of db.prepare("SELECT id, created, name, email, phone FROM bookings ORDER BY id").all()) {
+    const email = b.email.toLowerCase(), phone = b.phone.replace(/\D/g, "").slice(-9), first = b.name.toLowerCase().split(/[\s,]+/)[0];
+    let person = people.find((p) => email && p.email === email) || people.find((p) => phone.length >= 8 && p.phone === phone && p.first === first && (!p.email || !email));
+    if (!person) people.push(person = { id: Number(add.run(b.created, b.name, b.email, b.phone).lastInsertRowid), email, phone, first });
+    link.run(person.id, b.id);
+  }
+}
+
 /** Each step is a text of SQL, or a function when the data itself has to be rewritten. */
-export const MIGRATIONS = [FIRST_TABLES, MANUAL_PAYMENTS, SAFE_BOOKINGS, accounts];
+export const MIGRATIONS = [FIRST_TABLES, MANUAL_PAYMENTS, SAFE_BOOKINGS, accounts, dailyWork];
 
 const versionOf = (db) => db.prepare("PRAGMA user_version").get().user_version;
 

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { content } from "../i18n/content.js";
 import { pages } from "../i18n/pages.js";
+import { FACILITIES, facilityName } from "../../shared/facilities.js";
 import { CATEGORIES, MOMENTS } from "../../shared/stay.js";
 import { calendarProblem } from "./errors.js";
 import { Box, Btn, call, Field, Head, inputClass, mad, nameOf, PhotoButton, shortDate, Table, useAdmin, useCan, useLoad, useTr } from "./kit.jsx";
@@ -19,8 +20,9 @@ export function Rooms() {
     { k: "price", label: tr("MAD per night, tax included (per bed or room)", "MAD par nuit TTC (par lit ou chambre)"), type: "number" },
     { k: "bath", label: tr("Bathroom", "Salle de bain"), type: "select", options: [["shared", tr("Shared", "Partagée")], ["private", tr("Private", "Privée")]] },
     { k: "sort", label: tr("Order", "Ordre"), type: "number" }, { k: "active", label: tr("Open for booking", "Ouverte à la réservation"), type: "bool" }, { k: "text", label: "Description", type: "i18nArea" },
+    { k: "facilities", label: tr("What it offers (shown on the site)", "Ce qu’elle offre (affiché sur le site)"), type: "pick", options: Object.keys(FACILITIES).map((k) => [k, facilityName(k, lang)]) },
   ];
-  return <Table name="rooms" title={tr("Rooms", "Chambres")} fields={fields} blank={{ kind: "shared", units: 4, capacity: 1, price: "", bath: "shared", name: L, text: L, photos: [], active: 1, sort: 0 }}
+  return <Table name="rooms" title={tr("Rooms", "Chambres")} fields={fields} blank={{ kind: "shared", units: 4, capacity: 1, price: "", bath: "shared", name: L, text: L, photos: [], facilities: [], active: 1, sort: 0 }}
     line={(r) => <><strong className="min-w-48">{nameOf(r.name, lang)}</strong><span>{r.kind === "shared" ? `${r.units} ${tr("beds", "lits")}` : `${r.units} × ${r.capacity} pers.`}</span><span>{mad(r.price)}</span>{r.example ? <Tag>{tr("Example: open and save with your details", "Exemple : ouvrir et enregistrer avec vos données")}</Tag> : null}{!r.active && <Tag tone="bg-ink/15">{tr("Closed", "Fermée")}</Tag>}</>}
     extra={(room, set) => (
       <div className="mt-5"><p className="mb-2 text-sm font-semibold">{tr("Photos (the first one is the main photo)", "Photos (la première est la principale)")}</p>
@@ -161,7 +163,7 @@ export function Settings() {
       <div className="grid gap-5 xl:grid-cols-2">
         {group("Contact", [{ k: "email", label: tr("House e-mail (receives everything)", "E-mail de la maison (reçoit tout)") }, { k: "whatsapp", label: "WhatsApp", hint: tr("With country code: 2126…", "Avec l’indicatif : 2126…") }, { k: "phone", label: tr("Phone shown on the site", "Téléphone affiché") }, { k: "instagram", label: "Instagram", hint: "https://instagram.com/…" }])}
         {group(tr("Hours", "Horaires"), [{ k: "checkIn", label: tr("Check-in", "Arrivée") }, { k: "checkOut", label: tr("Check-out", "Départ") }, { k: "restaurantHours", label: "Restaurant" }, { k: "buffetHours", label: tr("Rooftop buffet", "Buffet rooftop") }])}
-        {group(tr("Booking rules", "Règles de réservation"), [{ k: "minNights", label: tr("Minimum nights", "Nuits minimum"), type: "number" }, { k: "minNightsMoroccan", label: tr("Minimum nights, Moroccan guests", "Nuits minimum, clients marocains"), type: "number" }, { k: "depositPercent", label: tr("Deposit to ask for, in %", "Acompte à demander, en %"), type: "number", hint: tr("0 = no deposit", "0 = pas d’acompte") }, { k: "euroRate", label: tr("Dirhams for one euro", "Dirhams pour un euro"), type: "number", step: "0.01" }, { k: "requestHours", label: tr("Hours a request is held", "Heures de garde d’une demande"), type: "number" }, { k: "idRetentionDays", label: tr("Days identity details are kept after a stay", "Jours de conservation des pièces après le séjour"), type: "number" }])}
+        {group(tr("Booking rules", "Règles de réservation"), [{ k: "minNights", label: tr("Minimum nights", "Nuits minimum"), type: "number" }, { k: "minNightsMoroccan", label: tr("Minimum nights, Moroccan guests", "Nuits minimum, clients marocains"), type: "number" }, { k: "depositPercent", label: tr("Deposit to ask for, in %", "Acompte à demander, en %"), type: "number", hint: tr("0 = no deposit", "0 = pas d’acompte") }, { k: "euroRate", label: tr("Dirhams for one euro", "Dirhams pour un euro"), type: "number", step: "0.01" }, { k: "requestHours", label: tr("Hours a request is held", "Heures de garde d’une demande"), type: "number" }, { k: "idRetentionDays", label: tr("Days identity details are kept after a stay", "Jours de conservation des pièces après le séjour"), type: "number" }, { k: "guestYears", label: tr("Years a guest’s contact details are kept", "Années de conservation des coordonnées d’un client"), type: "number", hint: tr("Counted from the last stay. 0 = kept until someone erases them.", "Comptées depuis le dernier séjour. 0 = gardées jusqu’à effacement manuel.") }])}
         <Box title={tr("How guests pay", "Comment les clients paient")}>
           <p className="mb-4 text-sm text-ink/75">{tr("The site never takes money. Cash and bank transfer are always available.", "Le site n’encaisse jamais d’argent. Espèces et virement sont toujours disponibles.")}</p>
           <div className="grid gap-4">

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import ChangeStay from "./ChangeStay.jsx";
 import Payments from "./Payments.jsx";
-import { Box, Btn, call, Field, inputClass, mad, nameOf, shortDate, Status, useAdmin, useCan, useLoad, useStatusName, useTr } from "./kit.jsx";
+import { Box, Btn, call, Field, inputClass, mad, nameOf, shortDate, Status, useAdmin, useCan, useLoad, usePlaceName, useStatusName, useTr } from "./kit.jsx";
 
 const LANGUAGES = [["fr", "Français"], ["en", "English"], ["ar", "العربية"]];
 
@@ -32,7 +32,7 @@ export function NewBooking({ onDone, close }) {
 
 const EVENTS = {
   created: ["Created", "Créée"], confirmed: ["Confirmed", "Confirmée"], rejected: ["Declined", "Refusée"], cancelled: ["Cancelled", "Annulée"], expired: ["Expired without an answer", "Expirée sans réponse"],
-  checked_in: ["Checked in", "Arrivée enregistrée"], checked_out: ["Checked out", "Départ enregistré"], no_show: ["Did not come", "Non présentée"], undone: ["Last step taken back", "Dernière étape annulée"],
+  places: ["Bed or room changed", "Lit ou chambre changé"], checked_in: ["Checked in", "Arrivée enregistrée"], checked_out: ["Checked out", "Départ enregistré"], no_show: ["Did not come", "Non présentée"], undone: ["Last step taken back", "Dernière étape annulée"],
   changed: ["Stay changed", "Séjour modifié"], contact: ["Contact details changed", "Coordonnées modifiées"], note: ["Private note changed", "Note interne modifiée"],
   deposit: ["Deposit written down", "Acompte noté"], payment: ["Payment written down", "Paiement noté"], refund: ["Refund written down", "Remboursement noté"], correction: ["Payment line corrected", "Ligne de paiement corrigée"],
 };
@@ -43,7 +43,7 @@ function History({ events, rooms }) {
   const FACTS = { arrival: [tr("arrival", "arrivée"), (d) => shortDate(d, lang)], departure: [tr("departure", "départ"), (d) => shortDate(d, lang)], guests: [tr("guests", "personnes"), String], room_id: [tr("room", "chambre"), room], total: ["total", mad] };
   const details = ({ data }) => [
     ...Object.entries(FACTS).filter(([k]) => Array.isArray(data[k])).map(([k, [label, show]]) => `${label} ${show(data[k][0])} → ${show(data[k][1])}`),
-    data.activities && tr("activities", "activités"), data.amount && mad(data.amount), data.refund > 0 && `${tr("to give back", "à rendre")} ${mad(data.refund)}`, data.reason && `“${data.reason}”`,
+    data.places && `${tr("number", "numéro")} ${data.places}`, data.activities && tr("activities", "activités"), data.amount && mad(data.amount), data.refund > 0 && `${tr("to give back", "à rendre")} ${mad(data.refund)}`, data.reason && `“${data.reason}”`,
   ].filter(Boolean).join(", ");
   return (
     <details className="mt-8 border-t border-ink/20 pt-5">
@@ -74,8 +74,9 @@ function CheckinForm({ booking: b }) {
 /** One booking, with only the actions the server allows today. */
 export default function Stay({ id, rooms, close, onChange }) {
   const tr = useTr();
-  const { lang, say, ask } = useAdmin();
+  const { lang, say, ask, open } = useAdmin();
   const statusName = useStatusName();
+  const placeName = usePlaceName();
   const can = useCan();
   const [b, , setB] = useLoad("/bookings/" + id);
   const [note, setNote] = useState("");
@@ -109,13 +110,28 @@ export default function Stay({ id, rooms, close, onChange }) {
   };
   const noShow = async () => { if (await ask({ title: tr("The guest did not come?", "Le client n’est pas venu ?"), text: tr("The remaining nights become free again. You can take this back.", "Les nuits restantes redeviennent libres. Vous pourrez revenir en arrière."), yes: tr("Did not come", "Non présenté"), danger: true })) act("noshow"); };
   const checkOut = async () => { if (!b.balance || await ask({ title: tr(`${mad(b.balance)} still to pay`, `Il reste ${mad(b.balance)} à payer`), text: tr("You can check out now and record the payment later.", "Vous pouvez enregistrer le départ et noter le paiement plus tard."), yes: tr("Check out anyway", "Enregistrer le départ quand même") })) act("checkout"); };
+  const kind = rooms.find((r) => r.id === b.room_id)?.kind;
+  /** The numbers the guests may take: `start` is ticked already. */
+  const askPlaces = (title, yes, start, text) => ask({
+    title, yes, text, start: { places: start },
+    fields: [{ k: "places", type: "pick", max: b.units, label: kind === "shared" ? tr(`Beds: up to ${b.units}`, `Lits : ${b.units} au plus`) : tr(`Rooms: up to ${b.units}`, `Chambres : ${b.units} au plus`), options: b.numbered.map((p) => [p.id, placeName(p.label, kind), [p.state === "TO_CLEAN" && tr("to clean", "à nettoyer"), p.note].filter(Boolean).join(", ")]) }],
+  });
+  const checkIn = async () => {
+    const ready = b.numbered.filter((p) => p.state === "READY").slice(0, b.units).map((p) => p.id);
+    const a = await askPlaces(tr("Check in", "Enregistrer l’arrivée"), tr("Check in", "Enregistrer l’arrivée"), ready, b.balance ? tr(`Left to pay: ${mad(b.balance)}. You can record it afterwards.`, `Reste à payer : ${mad(b.balance)}. Vous pourrez le noter ensuite.`) : "");
+    if (a) act("checkin", a);
+  };
+  const movePlaces = async () => {
+    const a = await askPlaces(tr("Where do they sleep?", "Où dorment-ils ?"), tr("Save", "Enregistrer"), b.places, tr("What they leave turns to “To clean”.", "Ce qu’ils quittent passe en « À nettoyer »."));
+    if (a) act("places", a);
+  };
   const contact = async () => {
     const a = await ask({ title: tr("Contact details", "Coordonnées"), yes: tr("Save", "Enregistrer"), start: { name: b.name, phone: b.phone, email: b.email, lang: b.lang, notes: b.notes }, fields: [{ k: "name", label: tr("Name", "Nom"), required: true }, { k: "phone", label: tr("Phone", "Téléphone") }, { k: "email", label: "E-mail" }, { k: "lang", label: tr("Guest’s language", "Langue du client"), type: "select", options: LANGUAGES }, { k: "notes", label: tr("Guest’s message", "Message du client"), type: "area" }] });
     if (a) act("contact", a);
   };
   const BUTTONS = {
     confirm: [b.status === "EXPIRED" ? tr("Confirm anyway", "Confirmer quand même") : tr("Confirm this request", "Confirmer la demande"), "main", confirm],
-    checkin: [tr("Check in", "Enregistrer l’arrivée"), "main", () => act("checkin")],
+    checkin: [tr("Check in", "Enregistrer l’arrivée"), "main", checkIn],
     checkout: [tr("Check out", "Enregistrer le départ"), "main", checkOut],
     change: [tr("Change the stay", "Modifier le séjour"), "plain", () => setChanging(true)],
     noshow: [tr("Did not come", "Non présenté"), "plain", noShow],
@@ -123,7 +139,7 @@ export default function Stay({ id, rooms, close, onChange }) {
     reject: [tr("Decline", "Refuser"), "danger", reject],
     cancel: [tr("Cancel the booking", "Annuler la réservation"), "danger", cancel],
   };
-  const info = [[tr("Arrival", "Arrivée"), shortDate(b.arrival, lang)], [tr("Departure", "Départ"), shortDate(b.departure, lang) + (b.left_on ? ` (${tr("left", "parti le")} ${shortDate(b.left_on, lang)})` : "")], [tr("Guests", "Personnes"), b.guests], [tr("Room", "Chambre"), `${nameOf(rooms.find((r) => r.id === b.room_id)?.name, lang)} × ${b.units}`], [tr("Profile", "Profil"), b.profile === "moroccan" ? tr("Moroccan: check ID", "Marocain : vérifier la pièce") : tr("International", "International")], [tr("Phone", "Téléphone"), b.phone && <a key="p" className="underline" href={`https://wa.me/${b.phone.replace(/\D/g, "")}`} target="_blank" rel="noreferrer">{b.phone}</a>], ["E-mail", b.email && <a key="e" className="underline" href={"mailto:" + b.email}>{b.email}</a>], [tr("Language", "Langue"), b.lang.toUpperCase()], [tr("Guest’s message", "Message du client"), b.notes], [tr("Reason", "Raison"), b.close_reason]].filter(([, v]) => v);
+  const info = [[tr("Arrival", "Arrivée"), shortDate(b.arrival, lang)], [tr("Departure", "Départ"), shortDate(b.departure, lang) + (b.left_on ? ` (${tr("left", "parti le")} ${shortDate(b.left_on, lang)})` : "")], [tr("Guests", "Personnes"), b.guests], [tr("Room", "Chambre"), `${nameOf(rooms.find((r) => r.id === b.room_id)?.name, lang)} × ${b.units}`], [kind === "shared" ? tr("Beds", "Lits") : tr("Number", "Numéro"), b.status === "CHECKED_IN" && <span key="n">{b.numbered.filter((p) => b.places.includes(p.id)).map((p) => p.label).join(", ") || tr("not given", "non donnés")} <button type="button" className="ms-2 font-normal underline" onClick={movePlaces}>{tr("Change", "Changer")}</button></span>], [tr("Profile", "Profil"), b.profile === "moroccan" ? tr("Moroccan: check ID", "Marocain : vérifier la pièce") : tr("International", "International")], [tr("Phone", "Téléphone"), b.phone && <a key="p" className="underline" href={`https://wa.me/${b.phone.replace(/\D/g, "")}`} target="_blank" rel="noreferrer">{b.phone}</a>], ["E-mail", b.email && <a key="e" className="underline" href={"mailto:" + b.email}>{b.email}</a>], [tr("Language", "Langue"), b.lang.toUpperCase()], [tr("Guest’s message", "Message du client"), b.notes], [tr("Reason", "Raison"), b.close_reason]].filter(([, v]) => v);
   return (
     <Box className="mb-6 border-2 border-ink">
       <div className="flex flex-wrap items-center gap-3"><h2 className="text-xl font-bold">{b.name}</h2><Status value={b.status} /><span className="font-mono text-sm">{b.ref}</span><Btn tone="plain" className="ms-auto" onClick={close}>{tr("Close", "Fermer")}</Btn></div>
@@ -133,7 +149,7 @@ export default function Stay({ id, rooms, close, onChange }) {
       {!can("money") && b.paid > 0 && b.status === "CONFIRMED" && <p className="mt-3 text-sm">{tr("Money was received: only an administrator can cancel this stay.", "De l’argent a été reçu : seul un administrateur peut annuler ce séjour.")}</p>}
       {changing && <ChangeStay booking={b} rooms={rooms} onSaved={saved} close={() => setChanging(false)} />}
       <div className="mt-6 grid gap-8 lg:grid-cols-3">
-        <div><dl className="space-y-1.5">{info.map(([k, v]) => <div key={k} className="grid grid-cols-[8rem_1fr] gap-2"><dt className="text-ink/75">{k}</dt><dd className="break-words font-semibold">{v}</dd></div>)}</dl><button type="button" className="mt-3 text-sm underline" onClick={contact}>{tr("Correct the contact details", "Corriger les coordonnées")}</button></div>
+        <div><dl className="space-y-1.5">{info.map(([k, v]) => <div key={k} className="grid grid-cols-[8rem_1fr] gap-2"><dt className="text-ink/75">{k}</dt><dd className="break-words font-semibold">{v}</dd></div>)}</dl><p className="mt-3 flex flex-wrap gap-x-5 text-sm"><button type="button" className="underline" onClick={contact}>{tr("Correct the contact details", "Corriger les coordonnées")}</button><button type="button" className="underline" onClick={() => open("guests", b.guest_id)}>{tr("Notes and other stays", "Notes et autres séjours")}</button></p></div>
         <div><ul className="space-y-1">{b.lines.map((l, i) => <li key={i} className="flex justify-between gap-4"><span>{l.type === "promo" ? l.code : nameOf(l.name, lang)}{l.days && <span className="block text-sm text-ink/75">{l.qty} × {l.days.map((d) => shortDate(d, lang)).join(", ")}</span>}</span><span className="whitespace-nowrap">{mad(l.amount)}</span></li>)}</ul>
           <p className="mt-3 flex justify-between border-t border-ink/20 pt-2 font-bold"><span>Total</span>{mad(b.total)}</p><p className="flex justify-between"><span>{tr("Received", "Reçu")}</span>{mad(b.paid)}</p><p className="flex justify-between font-bold"><span>{tr("Left to pay", "Reste à payer")}</span>{mad(b.balance)}</p>
           {b.status === "CONFIRMED" && b.deposit > b.paid && <p className="flex justify-between"><span>{tr("Deposit to ask for", "Acompte à demander")}</span>{mad(b.deposit - b.paid)}</p>}

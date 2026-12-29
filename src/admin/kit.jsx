@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { Ban, BedDouble, Check, CircleHelp, Clock, LogOut, UserX, X } from "lucide-react";
 import { api } from "../lib/site.js";
 
 /* Back-office words live beside their use: tr("English", "Français"). */
@@ -13,38 +14,68 @@ export const mad = (n) => `${(n || 0).toLocaleString("fr-FR")} MAD`;
 export const shortDate = (d, lang) => new Date(d.slice(0, 10) + "T00:00:00Z").toLocaleDateString(lang === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 export const nameOf = (v, lang) => v?.[lang] || v?.fr || v?.en || "";
 
-/** Loads one address and keeps it: [data, reload, setData]. */
+/** Loads one address and keeps it: [data, reload, setData]. A slow answer never replaces a newer one. */
 export function useLoad(path) {
   const { say } = useAdmin();
   const [data, setData] = useState(null);
-  const reload = useCallback(() => call(path).then(setData, say), [path, say]);
+  const latest = useRef(0);
+  const reload = useCallback(() => {
+    const mine = ++latest.current;
+    return call(path).then((x) => { if (mine === latest.current) setData(x); }, say);
+  }, [path, say]);
   useEffect(() => { reload(); }, [reload]);
   return [data, reload, setData];
+}
+
+/** The value once the person has stopped typing. */
+export function useSettled(value, wait = 250) {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => { const timer = setTimeout(() => setSettled(value), wait); return () => clearTimeout(timer); }, [value, wait]);
+  return settled;
 }
 
 const TONE = { main: "bg-ink text-white hover:bg-glass", plain: "border border-ink/30 bg-white hover:border-ink", danger: "border border-clay text-clay hover:bg-clay hover:text-white" };
 export const Btn = ({ tone = "main", className = "", ...p }) => <button type="button" className={`rounded px-3.5 py-2 text-sm font-semibold transition-colors disabled:opacity-45 ${TONE[tone]} ${className}`} {...p} />;
 export const Head = ({ title, children }) => <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">{title}</h1><div className="flex flex-wrap gap-2">{children}</div></div>;
 export const Box = ({ title, children, className = "" }) => <section className={`rounded bg-white p-5 ${className}`}>{title && <h2 className="mb-3 font-bold">{title}</h2>}{children}</section>;
+export const DownloadLink = ({ href, children }) => <a href={"/api/admin/export/" + href} className="rounded border border-ink/30 bg-white px-3.5 py-2 text-sm font-semibold hover:border-ink">{children}</a>;
 export const Empty = ({ children }) => <p className="py-6 text-ink/75">{children}</p>;
 
+/** Each status has a sign as well as a colour, so it can be told apart without seeing colours. */
 const STATUS = {
-  REQUESTED: ["To confirm", "À confirmer", "bg-sun"], CONFIRMED: ["Confirmed", "Confirmée", "bg-glass text-white"], CHECKED_IN: ["In the house", "Sur place", "bg-petrol text-white"], CHECKED_OUT: ["Left", "Partie", "bg-glass/25"],
-  CANCELLED: ["Cancelled", "Annulée", "bg-ink/15"], REJECTED: ["Refused", "Refusée", "bg-ink/15"], NO_SHOW: ["Did not come", "Non présentée", "bg-clay text-white"], EXPIRED: ["Expired", "Expirée", "bg-ink/15"],
+  REQUESTED: ["To confirm", "À confirmer", "bg-sun", CircleHelp], CONFIRMED: ["Confirmed", "Confirmée", "bg-glass text-white", Check], CHECKED_IN: ["In the house", "Sur place", "bg-petrol text-white", BedDouble], CHECKED_OUT: ["Left", "Partie", "bg-[#BFDCD6]", LogOut],
+  CANCELLED: ["Cancelled", "Annulée", "bg-ink/15", X], REJECTED: ["Refused", "Refusée", "bg-ink/15", Ban], NO_SHOW: ["Did not come", "Non présentée", "bg-clay text-white", UserX], EXPIRED: ["Expired", "Expirée", "bg-ink/15", Clock],
 };
 const PAYMENT = {
   UNPAID: ["Nothing received", "Rien reçu", "bg-ember"], DEPOSIT_RECEIVED: ["Deposit received", "Acompte reçu", "bg-sun"], PARTIALLY_PAID: ["Partly paid", "Payé en partie", "bg-sun"],
   FULLY_PAID: ["Fully paid", "Tout payé", "bg-glass text-white"], REFUNDED: ["Refunded", "Remboursé", "bg-ink/15"],
 };
 export const STATUSES = Object.keys(STATUS);
-function Badge({ words: [en, fr, tone] }) {
+export const PAYMENTS = Object.keys(PAYMENT);
+function Badge({ words: [en, fr, tone, Sign] }) {
   const tr = useTr();
-  return <span className={`inline-block whitespace-nowrap rounded px-2 py-0.5 text-xs font-bold ${tone}`}>{tr(en, fr)}</span>;
+  return <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded px-2 py-0.5 text-xs font-bold ${tone}`}>{Sign && <Sign size={12} strokeWidth={3} aria-hidden="true" />}{tr(en, fr)}</span>;
 }
 export const Status = ({ value }) => <Badge words={STATUS[value]} />;
 export const PaymentStatus = ({ value }) => <Badge words={PAYMENT[value]} />;
 export const useStatusName = () => { const tr = useTr(); return (s) => tr(STATUS[s][0], STATUS[s][1]); };
+export const usePaymentName = () => { const tr = useTr(); return (s) => tr(PAYMENT[s][0], PAYMENT[s][1]); };
 export const statusTone = (s) => STATUS[s][2];
+export const StatusSign = ({ value }) => { const Sign = STATUS[value][3]; return <Sign size={13} strokeWidth={3} aria-hidden="true" className="shrink-0" />; };
+/** "Bed 3" for a place that only has a number, or the name the house gave it. */
+export const usePlaceName = () => { const tr = useTr(); return (label, kind) => (/^\d+$/.test(label) ? `${kind === "shared" ? tr("Bed", "Lit") : tr("Room", "Chambre")} ${label}` : label); };
+
+export function Pager({ page, pages, total, onPage }) {
+  const tr = useTr();
+  if (pages < 2) return null;
+  return (
+    <nav aria-label="Pages" className="mt-4 flex items-center justify-between gap-3">
+      <Btn tone="plain" disabled={page <= 1} onClick={() => onPage(page - 1)}>{tr("Previous", "Précédent")}</Btn>
+      <span className="text-sm">{tr(`Page ${page} of ${pages}`, `Page ${page} sur ${pages}`)} ({total})</span>
+      <Btn tone="plain" disabled={page >= pages} onClick={() => onPage(page + 1)}>{tr("Next", "Suivant")}</Btn>
+    </nav>
+  );
+}
 
 /** A question in the page: { title, text, fields, start, yes, danger, answer }. Used before anything that cannot be taken back. */
 export function AskDialog({ title, text, fields = [], start = {}, yes, danger, answer }) {
@@ -78,14 +109,35 @@ export function useCarefulSave() {
   }), [tr, ask, lang]);
 }
 
+function Pick({ f, value, onChange }) {
+  const full = value.length >= (f.max ?? Infinity);
+  return (
+    <fieldset className="sm:col-span-full">
+      <legend className="mb-2 text-sm font-semibold">{f.label}</legend>
+      <div className="flex flex-wrap gap-2">{f.options.map(([v, label, remark]) => {
+        const on = value.includes(v);
+        return (
+          <label key={v} className={`flex items-center gap-2 rounded border px-3 py-2 text-sm font-semibold focus-within:ring-2 focus-within:ring-sun ${on ? "border-ink bg-ink text-white" : full ? "border-ink/15 text-ink/60" : "cursor-pointer border-ink/30 bg-white hover:border-ink"}`}>
+            <input type="checkbox" checked={on} disabled={!on && full} onChange={() => onChange(on ? value.filter((x) => x !== v) : [...value, v])} className="h-4 w-4 accent-sun" />
+            <span>{label}{remark && <span className="block text-xs font-normal">{remark}</span>}</span>
+          </label>
+        );
+      })}</div>
+      {f.hint && <p className="mt-2 text-xs text-ink/75">{f.hint}</p>}
+    </fieldset>
+  );
+}
+
 export const inputClass = "w-full rounded border border-ink/30 bg-white px-3 py-2 text-[15px] focus:border-ink focus:outline-none focus:ring-2 focus:ring-sun";
 /**
  * One field, drawn from a description:
- * { k, label, type: text | area | number | date | bool | select | i18n | i18nArea, options, hint, empty }
+ * { k, label, type: text | area | number | date | bool | select | pick | i18n | i18nArea, options, hint, max }
+ * "pick" chooses several options, up to `max`: [value, label, remark].
  */
 export function Field({ f, value, onChange, bad }) {
   const id = f.id || "a-" + f.k;
   if (f.type === "bool") return <label className="flex items-center gap-2.5 self-end py-2"><input type="checkbox" checked={Boolean(value)} onChange={(e) => onChange(e.target.checked)} className="h-5 w-5 accent-ink" />{f.label}</label>;
+  if (f.type === "pick") return <Pick f={f} value={value || []} onChange={onChange} />;
   const cls = `${inputClass} ${bad ? "!border-clay ring-2 ring-clay/40" : ""}`;
   const control = f.type === "select" ? (
     <select id={id} value={value ?? ""} onChange={(e) => onChange(typeof f.options[0]?.[0] === "number" ? Number(e.target.value) : e.target.value)} className={cls}>{f.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>

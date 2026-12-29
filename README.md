@@ -35,7 +35,7 @@ Everything else (rooms, prices, texts, photos, hours, rules, company details) is
 |---|---|
 | Owner | everything |
 | Administrator | everything except accounts, backups and opening the site |
-| Team | reservations, calendar, arrivals and departures, messages, writing down a payment. Identity details only from the day of arrival to the departure |
+| Team | reservations, calendar, arrivals and departures, housekeeping, guests, messages, writing down a payment. Identity details only from the day of arrival to the departure |
 
 The table is `server/roles.js`. Every back-office route names the permission it needs, and a test walks all of them for each role.
 Passwords are hashed with scrypt. Sessions last 12 hours, or 4 without use, and end when a person signs out or their account changes.
@@ -67,6 +67,16 @@ Every change is added to a history that cannot be edited. A booking keeps the pr
 The team writes down what it receives and gives back; the site calculates the status and what is left to pay.
 Payment lines are never changed or deleted: a mistake is cancelled by an opposite line. The database enforces this.
 
+## Figures, guests and rooms
+`server/reports.js` works out every figure, for the dashboard and the reports. The value of the stays and the money received are always shown apart.
+Payments made on Airbnb or Booking are unknown to the site: their nights count as occupied, without an amount.
+
+Each booking belongs to a guest record (`server/guests.js`): same e-mail, or same phone and first name when one of the two has no e-mail.
+Erasing a guest removes the person and keeps dates and amounts. It does not reach older backups (kept two weeks), nor the reasons the team typed
+in a booking's history. "Years a guest's contact details are kept" (Settings) does it automatically; it is off until the house chooses a number.
+
+Beds and rooms are numbered (`server/places.js`). Giving a number at check-in is optional; availability never depends on it.
+
 ## Database updates
 Each version of the site brings its database up to date when it starts (`server/migrations.js`). Before changing anything it saves a
 checked copy in `DATA_DIR/backups/before-v….db`. A step that fails leaves the data as it was and the site does not start.
@@ -88,5 +98,5 @@ request on those nights. If nothing here explains the event for a day, it become
 ## Where things are
 - `src/sections/`, `src/gl/`: the home page and its 3D. `src/pages/`: the other pages. `src/booking/`: booking and the guest's own page. `src/admin/`: back office.
 - `src/i18n/`: original texts in three languages. Changes made in the back office are stored in the database and win over these.
-- `server/`: API, prices and availability (`bookings.js`), status changes and modified stays (`lifecycle.js`), history (`history.js`), accounts (`accounts.js`, `roles.js`), protections (`headers.js`, `limits.js`, `outside.js`, `vault.js`), payment records (`payments.js`), mail, calendars, back office. `shared/`: rules used by both sides.
+- `server/`: API, prices and availability (`bookings.js`), status changes and modified stays (`lifecycle.js`), history (`history.js`), numbered beds and cleaning (`places.js`), guest records (`guests.js`), figures (`reports.js`), accounts (`accounts.js`, `roles.js`), protections (`headers.js`, `limits.js`, `outside.js`, `vault.js`), payment records (`payments.js`), mail, calendars, back office. `shared/`: rules used by both sides.
 - Reduced motion, or no usable GPU: visitors get a static version with the same content.

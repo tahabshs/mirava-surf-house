@@ -10,6 +10,7 @@ import { flushMail, mailMessage, mailStatus } from "./mail.js";
 import { adminRouter, backup, purgePhotos } from "./admin.js";
 import { hasPeople, purgeSessions } from "./accounts.js";
 import { inlineScripts, sameOrigin, securityHeaders } from "./headers.js";
+import { purgeGuests } from "./guests.js";
 import { purgeActivity } from "./history.js";
 import { limit, visitorOf } from "./limits.js";
 import { publicSite, renderHtml, sitemap } from "./site.js";
@@ -126,7 +127,7 @@ export function startJobs() {
   mkdirSync(path.join(env.dataDir, "backups"), { recursive: true });
   if (!hasPeople()) console.log('\n  Nobody can open the back office yet. Create the first account:\n  npm run owner <sign-in name> "<full name>"\n');
   const safely = (work) => async () => { try { await work(); } catch (error) { console.error(error); } };
-  const daily = safely(() => { purgeCheckins(); purgeSessions(); purgeActivity(); purgePhotos(); if (!existsSync(path.join(env.dataDir, "backups", `mirava-${todayInMorocco()}.db`))) backup(); });
+  const daily = safely(() => { purgeCheckins(); purgeSessions(); purgeActivity(); purgeGuests(); purgePhotos(); if (!existsSync(path.join(env.dataDir, "backups", `mirava-${todayInMorocco()}.db`))) backup(); });
   const timers = [
     setInterval(safely(() => { expireHolds(); return flushMail(); }), 3e4),
     setInterval(safely(() => syncFeeds()), 15 * 6e4),
