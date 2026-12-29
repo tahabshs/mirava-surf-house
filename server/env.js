@@ -12,9 +12,6 @@ export const env = {
   adminPassword: e.ADMIN_PASSWORD || "",
   waveKey: e.WAVE_API_KEY || "",
   smtp: e.SMTP_HOST ? { host: e.SMTP_HOST, port: Number(e.SMTP_PORT) || 465, user: e.SMTP_USER, pass: e.SMTP_PASS, from: e.SMTP_FROM || e.SMTP_USER } : null,
-  cmi: e.CMI_CLIENT_ID && e.CMI_STORE_KEY
-    ? { clientId: e.CMI_CLIENT_ID, storeKey: e.CMI_STORE_KEY, gateway: e.CMI_GATEWAY || "https://testpayment.cmi.co.ma/fim/est3Dgate" }
-    : null,
 };
 if (!env.adminPassword) {
   env.adminPassword = randomBytes(6).toString("base64url");

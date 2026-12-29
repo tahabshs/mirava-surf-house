@@ -3,7 +3,7 @@
  * When the site is hosted without its server, `online` is false and the bundled content is used.
  */
 const EMPTY = {
-  mode: "test", payment: "request", rooms: [], activities: [], events: [], seasons: [], hasPromos: false,
+  mode: "test", rooms: [], activities: [], events: [], seasons: [], hasPromos: false,
   rules: { minNights: 4, minNightsMoroccan: 2, depositPercent: 30, euroRate: 10.8, policy: [], requestHours: 48, idRetentionDays: 365 },
   contact: {}, hours: {}, company: {}, texts: {}, photos: {},
 };

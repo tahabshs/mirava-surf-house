@@ -46,7 +46,7 @@ Your database holds one test booking, so nothing real is at risk today.
 - [x] Whole project read, main defects reproduced in a throwaway copy
 - [x] `PROJECT_AUDIT.md` and this plan
 
-## Phase 2: remove online payment
+## Phase 2: remove online payment (done)
 
 1. Numbered migrations, with an automatic backup before each run (D1).
 2. Remove CMI, the test payment, the payment step, their settings and wording in three languages.

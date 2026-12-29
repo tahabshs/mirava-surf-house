@@ -1,7 +1,6 @@
 // Availability, prices and the life of a booking. The page only suggests; everything is decided here.
 import { randomBytes, randomInt } from "node:crypto";
 import { all, get, insert, now, run, settings, transaction, update } from "./db.js";
-import { env } from "./env.js";
 import { mailBooking, mailStatus } from "./mail.js";
 import { addDays, eachNight, isDate, MAX_GUESTS, MAX_NIGHTS, nightPrice, nightsBetween, refundPercent, todayInMorocco, unitsNeeded } from "../shared/stay.js";
 
@@ -14,10 +13,10 @@ export class ApiError extends Error {
 }
 export const fail = (code, status, extra) => { throw new ApiError(code, status, extra); };
 
-const PAYMENT_MINUTES = 30;
 const inFuture = (ms) => new Date(Date.now() + ms).toISOString();
 const isTest = () => (settings().mode === "live" ? 0 : 1);
-export const paymentMethod = () => (env.cmi ? "cmi" : isTest() ? "demo" : "request");
+/** Requests keep their place until `hold_until`; these keep it for good. */
+const HOLDING = "(status IN ('CONFIRMED','CHECKED_IN','CHECKED_OUT','NO_SHOW') OR (status='REQUESTED' AND hold_until>?))";
 
 /* ---------- availability ---------- */
 
@@ -25,8 +24,7 @@ export const paymentMethod = () => (env.cmi ? "cmi" : isTest() ? "demo" : "reque
 export function takenByNight(roomId, from, to, { exceptBooking = 0, exceptFeed = 0 } = {}) {
   const taken = {};
   const add = (a, b, n) => { for (const d of eachNight(a < from ? from : a, b > to ? to : b)) taken[d] = (taken[d] || 0) + n; };
-  all(`SELECT arrival, departure, units FROM bookings WHERE room_id=? AND arrival<? AND departure>? AND test=? AND id<>?
-       AND (status='confirmed' OR (status IN ('pending','requested') AND hold_until>?))`, roomId, to, from, isTest(), exceptBooking, now())
+  all(`SELECT arrival, departure, units FROM bookings WHERE room_id=? AND arrival<? AND departure>? AND test=? AND id<>? AND ${HOLDING}`, roomId, to, from, isTest(), exceptBooking, now())
     .forEach((b) => add(b.arrival, b.departure, b.units));
   all("SELECT start, end, units FROM blocks WHERE room_id=? AND start<? AND end>? AND echo=0 AND COALESCE(feed_id,0)<>?", roomId, to, from, exceptFeed || -1)
     .forEach((b) => add(b.start, b.end, b.units));
@@ -48,7 +46,7 @@ export function availability(from, to) {
 
 /* ---------- price ---------- */
 
-const promoUses = (code) => get("SELECT COUNT(*) n FROM bookings WHERE promo=? AND test=? AND (status='confirmed' OR (status IN ('pending','requested') AND hold_until>?))", code, isTest(), now()).n;
+const promoUses = (code) => get(`SELECT COUNT(*) n FROM bookings WHERE promo=? AND test=? AND ${HOLDING}`, code, isTest(), now()).n;
 function findPromo(code, nights) {
   const wanted = String(code || "").trim().toUpperCase();
   if (!wanted) return null;
@@ -98,7 +96,6 @@ export function quote(input, { exceptBooking, staff = false } = {}) {
   return {
     arrival, departure, guests, profile, nights, roomId: room.id, units, lines, total, deposit,
     promo: promo && !promo.invalid ? promo.code : null, promoError: Boolean(promo?.invalid),
-    dueNow: input.plan === "full" ? total : deposit,
   };
 }
 
@@ -111,7 +108,7 @@ function newRef() {
     if (!get("SELECT id FROM bookings WHERE ref=?", ref)) return ref;
   }
 }
-const text = (v, max) => String(v ?? "").replace(/[\u0000-\u0008\u000b-\u001f]/g, "").trim().slice(0, max);
+export const text = (v, max) => String(v ?? "").replace(/[\u0000-\u0008\u000b-\u001f]/g, "").trim().slice(0, max);
 /** A leading bracket would be read back as JSON. */
 const personName = (v) => text(v, 120).replace(/^[[{\s]+/, "");
 export const validEmail = (v) => /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/.test(v) && v.length < 200;
@@ -122,20 +119,19 @@ export function createBooking(input) {
   if (!validEmail(guest.email)) fail("email");
   if (guest.phone.replace(/\D/g, "").length < 6) fail("phone");
   if (input.terms !== true) fail("terms");
-  const method = paymentMethod();
   return transaction(() => {
     const q = quote(input);
     if (q.promoError) fail("promo");
     if (Number.isInteger(input.expected) && input.expected !== q.total) fail("price_changed", 409, { total: q.total });
-    const request = method === "request";
     const id = insert("bookings", {
-      ...guest, ref: newRef(), token: randomBytes(18).toString("base64url"), created: now(), status: request ? "requested" : "pending", test: isTest(),
+      ...guest, ref: newRef(), token: randomBytes(18).toString("base64url"), created: now(), status: "REQUESTED", test: isTest(),
       lang: ["en", "fr", "ar"].includes(input.lang) ? input.lang : "en", profile: q.profile, arrival: q.arrival, departure: q.departure,
-      guests: q.guests, room_id: q.roomId, units: q.units, lines: q.lines, promo: q.promo, total: q.total, due_now: q.dueNow,
-      hold_until: inFuture(request ? settings().requestHours * 36e5 : PAYMENT_MINUTES * 6e4),
+      guests: q.guests, room_id: q.roomId, units: q.units, lines: q.lines, promo: q.promo, total: q.total, deposit: q.deposit,
+      hold_until: inFuture(settings().requestHours * 36e5),
     });
     const booking = byId(id);
-    if (request) { mailBooking("requested", booking); mailBooking("house_request", booking); }
+    mailBooking("requested", booking);
+    mailBooking("house_request", booking);
     return booking;
   });
 }
@@ -147,31 +143,24 @@ export function createManual(input) {
     const name = personName(input.name);
     if (name.length < 2) fail("name");
     const id = insert("bookings", {
-      ref: newRef(), token: randomBytes(18).toString("base64url"), created: now(), status: "confirmed", test: isTest(), source: "manual",
+      ref: newRef(), token: randomBytes(18).toString("base64url"), created: now(), status: "CONFIRMED", test: isTest(), source: "manual",
       lang: ["en", "fr", "ar"].includes(input.lang) ? input.lang : "fr", profile: q.profile, arrival: q.arrival, departure: q.departure, guests: q.guests, room_id: q.roomId,
-      units: q.units, name, email: text(input.email, 200), phone: text(input.phone, 40), notes: text(input.notes, 1500), lines: q.lines, promo: q.promo, total: q.total, due_now: 0,
+      units: q.units, name, email: text(input.email, 200), phone: text(input.phone, 40), notes: text(input.notes, 1500), lines: q.lines, promo: q.promo, total: q.total, deposit: q.deposit,
     });
     return byId(id);
   });
 }
 
-export const byId = (id) => get("SELECT * FROM bookings WHERE id=?", id);
-export const byKey = (ref, token) => get("SELECT * FROM bookings WHERE ref=? AND token=?", String(ref || ""), String(token || "")) || fail("not_found", 404);
+/** "stays" is the bookings table plus what the payment lines add up to: paid, balance, refund_due, payment_status. */
+export const byId = (id) => get("SELECT * FROM stays WHERE id=?", id);
+export const byKey = (ref, token) => get("SELECT * FROM stays WHERE ref=? AND token=?", String(ref || ""), String(token || "")) || fail("not_found", 404);
 
 export function confirmBooking(b) {
-  update("bookings", b.id, { status: "confirmed", hold_until: null });
+  update("bookings", b.id, { status: "CONFIRMED", hold_until: null });
   const fresh = byId(b.id);
   if (fresh.email) mailBooking("confirmed", fresh);
-  mailBooking("house_confirmed", fresh);
   return fresh;
 }
-
-export function recordPayment(b, { amount, method, oid = null, detail = "" }) {
-  insert("payments", { booking_id: b.id, oid, created: now(), amount, method, status: "paid", detail });
-  refreshPaid(b.id);
-}
-export const refreshPaid = (id) =>
-  run("UPDATE bookings SET paid=(SELECT COALESCE(SUM(amount),0) FROM payments WHERE booking_id=? AND status='paid') WHERE id=?", id, id);
 
 /** What a guest would get back by cancelling today. */
 export function refundFor(b) {
@@ -179,12 +168,14 @@ export function refundFor(b) {
   return { percent, amount: Math.round((Math.max(0, b.paid) * percent) / 100) };
 }
 
+/** `refund` is what the house decides to give back; without it, the cancellation rules decide. */
 export function cancelBooking(b, { by, refund }) {
-  if (!["pending", "requested", "confirmed"].includes(b.status)) fail("not_active", 409);
+  if (!["REQUESTED", "CONFIRMED"].includes(b.status)) fail("not_active", 409);
   if (by === "guest" && b.arrival <= todayInMorocco()) fail("too_late", 409);
+  if (refund !== undefined && !(Number.isInteger(refund) && refund >= 0 && refund <= b.paid)) fail("amount");
   const due = refund ?? refundFor(b).amount;
   return transaction(() => {
-    update("bookings", b.id, { status: "cancelled", cancelled_at: now(), refund_due: due, hold_until: null });
+    update("bookings", b.id, { status: "CANCELLED", cancelled_at: now(), refund_total: b.refunded + due, hold_until: null });
     const fresh = byId(b.id);
     if (fresh.email) mailBooking("cancelled", fresh);
     if (by === "guest") mailBooking("house_cancelled", fresh);
@@ -192,22 +183,26 @@ export function cancelBooking(b, { by, refund }) {
   });
 }
 
-/** Unpaid holds and unanswered requests give their beds back. */
+/** Unanswered requests give their beds back. */
 export function expireHolds() {
-  all("SELECT * FROM bookings WHERE status IN ('pending','requested') AND hold_until<=?", now()).forEach((b) => {
-    update("bookings", b.id, { status: "expired" });
-    if (b.status === "requested") mailBooking("expired", b);
+  all("SELECT * FROM stays WHERE status='REQUESTED' AND hold_until<=?", now()).forEach((b) => {
+    update("bookings", b.id, { status: "EXPIRED" });
+    mailBooking("expired", b);
   });
 }
 
+/** The part of the deposit the house is still waiting for. Asked only once the stay is confirmed. */
+export const depositStillDue = (b) => (b.status === "CONFIRMED" ? Math.max(0, b.deposit - b.paid) : 0);
+
 /** Everything the guest's own page may show. */
 export function guestView(b) {
-  const live = b.hold_until === null || b.hold_until > now();
+  const live = b.status !== "REQUESTED" || b.hold_until > now();
+  const depositDue = depositStillDue(b);
   return {
-    ref: b.ref, status: ["pending", "requested"].includes(b.status) && !live ? "expired" : b.status, test: Boolean(b.test), arrival: b.arrival, departure: b.departure,
+    ref: b.ref, status: live ? b.status : "EXPIRED", test: Boolean(b.test), arrival: b.arrival, departure: b.departure,
     nights: nightsBetween(b.arrival, b.departure), guests: b.guests, units: b.units, roomId: b.room_id, name: b.name, email: b.email, lines: b.lines,
-    total: b.total, dueNow: b.due_now, paid: b.paid, refundDue: b.refund_due, holdUntil: b.hold_until, payment: paymentMethod(),
-    refund: refundFor(b), canCancel: ["pending", "requested", "confirmed"].includes(b.status) && live && b.arrival > todayInMorocco(),
+    total: b.total, paid: b.paid, balance: b.balance, refundDue: b.refund_due, holdUntil: b.hold_until, depositDue, depositInfo: depositDue ? settings().paymentInfo[b.lang] || "" : "",
+    refund: refundFor(b), canCancel: ["REQUESTED", "CONFIRMED"].includes(b.status) && live && b.arrival > todayInMorocco(),
     emailed: Boolean(b.email) && mailStatus().configured,
     checkedIn: Boolean(get("SELECT id FROM checkins WHERE booking_id=?", b.id)),
   };
@@ -215,7 +210,7 @@ export function guestView(b) {
 
 const CHECKIN_FIELDS = ["name", "birth", "nationality", "documentType", "documentNumber", "residence", "from", "to", "entry"];
 export function saveCheckin(b, guests) {
-  if (b.status !== "confirmed") fail("not_active", 409);
+  if (!["CONFIRMED", "CHECKED_IN"].includes(b.status)) fail("not_active", 409);
   if (!Array.isArray(guests) || !guests.length || guests.length > b.guests) fail("checkin");
   const data = guests.map((g) => Object.fromEntries(CHECKIN_FIELDS.map((k) => [k, text(g?.[k], 120)])));
   if (data.some((g) => !g.name || !isDate(g.birth) || !g.nationality || !g.documentNumber)) fail("checkin");

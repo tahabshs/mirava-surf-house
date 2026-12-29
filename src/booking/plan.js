@@ -3,7 +3,7 @@ import { eachNight, addDays, nightsBetween, todayInMorocco, unitsNeeded } from "
 import { site } from "../lib/site.js";
 
 const KEY = "mirava-booking";
-export const EMPTY = { arrival: "", departure: "", guests: 2, profile: "international", roomId: 0, days: {}, pay: "deposit", promo: "", name: "", email: "", phone: "", notes: "" };
+export const EMPTY = { arrival: "", departure: "", guests: 2, profile: "international", roomId: 0, days: {}, promo: "", name: "", email: "", phone: "", notes: "" };
 
 export function loadPlan() {
   let plan = EMPTY;
@@ -34,7 +34,7 @@ export function toExtras(plan) {
       }
   return [...groups.values()];
 }
-export const toRequest = (plan) => ({ arrival: plan.arrival, departure: plan.departure, guests: plan.guests, profile: plan.profile, roomId: plan.roomId, extras: toExtras(plan), promo: plan.promo, plan: plan.pay });
+export const toRequest = (plan) => ({ arrival: plan.arrival, departure: plan.departure, guests: plan.guests, profile: plan.profile, roomId: plan.roomId, extras: toExtras(plan), promo: plan.promo });
 
 /** Answers the calendar's questions from the server's table of free beds. */
 export function reader(table, plan) {

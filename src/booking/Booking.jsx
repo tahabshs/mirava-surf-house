@@ -7,7 +7,6 @@ import { api, site } from "../lib/site.js";
 import { Link } from "../router.jsx";
 import { Button } from "../components/ui.jsx";
 import { BookButton } from "../pages/parts.jsx";
-import { goToBank } from "./bank.js";
 import Ticket from "./Ticket.jsx";
 
 const EMPTY_GUEST = { name: "", birth: "", nationality: "", documentType: "", documentNumber: "", residence: "", from: "", to: "", entry: "" };
@@ -53,41 +52,27 @@ function Checkin({ booking, send, copy }) {
   );
 }
 
-const query = () => { const q = new URLSearchParams(window.location.search); return { ref: q.get("ref") || "", key: q.get("key") || "", back: q.has("paid") }; };
+const query = () => { const q = new URLSearchParams(window.location.search); return { ref: q.get("ref") || "", key: q.get("key") || "" }; };
 
-/** One guest's booking: pay, add to calendar, check in, cancel. Opened from the link in the e-mail. */
+/** One guest's booking: where it stands, add to calendar, check in, cancel. Opened from the link in the e-mail. */
 export default function Booking({ copy }) {
   const { lang, t } = useT();
   const b = copy.booking;
-  const [{ ref, key, back }] = useState(query);
+  const [{ ref, key }] = useState(query);
   const [state, setState] = useState({ status: "loading" });
-  const [checking, setChecking] = useState(back);
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
   const ask = useRef(null);
   const path = `/bookings/${encodeURIComponent(ref)}`;
-  const load = useCallback(() => api(`${path}?key=${encodeURIComponent(key)}`).then((booking) => { setState({ status: "ready", booking }); return booking; }, (error) => { setState((s) => (s.booking ? s : { status: error.code === "not_found" ? "missing" : "error" })); }), [path, key]);
+  const load = useCallback(() => api(`${path}?key=${encodeURIComponent(key)}`).then((booking) => setState({ status: "ready", booking }), (error) => setState((s) => (s.booking ? s : { status: error.code === "not_found" ? "missing" : "error" }))), [path, key]);
+  useEffect(() => { load(); }, [load]);
 
-  // Back from the bank: its signed message can arrive a few seconds after the guest.
-  useEffect(() => {
-    let tries = 0;
-    let timer;
-    const look = () => load().then((booking) => {
-      if (!back || !booking || booking.status !== "pending" || ++tries > 12) setChecking(false);
-      else timer = setTimeout(look, 2500);
-    });
-    look();
-    return () => clearTimeout(timer);
-  }, [load, back]);
-
-  const act = async (work, message = "") => {
-    setBusy(true);
-    setNote("");
-    try { const booking = await work(); if (booking?.ref) setState({ status: "ready", booking }); setNote(message); }
-    catch (error) { setNote(copy.book.errors[error.code] || copy.book.errors.other); load(); }
-    finally { setBusy(false); }
-  };
   const post = (action, body = {}) => api(`${path}/${action}`, { body: { key, ...body } });
+  const cancel = async () => {
+    ask.current.close();
+    setNote("");
+    try { setState({ status: "ready", booking: await post("cancel") }); }
+    catch (error) { setNote(copy.book.errors[error.code] || copy.book.errors.other); load(); }
+  };
 
   if (state.status === "loading") return <div className="min-h-[80svh]" />;
   if (!state.booking)
@@ -102,32 +87,31 @@ export default function Booking({ copy }) {
   const x = state.booking;
   const time = x.holdUntil && new Date(x.holdUntil).toLocaleString(lang === "ar" ? "ar-MA" : lang === "en" ? "en-GB" : "fr-FR", { weekday: "long", hour: "2-digit", minute: "2-digit" });
   const money = (n) => formatMoney(n, lang);
+  const words = x.status.toLowerCase(); // the texts are filed under "confirmed", "requested"...
+  const sure = x.status === "CONFIRMED";
   return (
     <div className="gutter grid gap-14 py-14 md:py-20 lg:grid-cols-[1fr_400px] lg:gap-20">
       <div>
-        <h1 className="display h-xl max-w-[9em]">{b.h[x.status]}</h1>
-        <p className="mt-6 max-w-xl text-xl leading-relaxed">{fill(b.p[x.status === "confirmed" && !x.emailed ? "link" : x.status], { email: x.email, time, x: money(x.refundDue) })}</p>
-        <p role="status" className="mt-4 min-h-6 max-w-xl font-semibold text-clay">{checking && x.status === "pending" ? b.checking : back && x.status === "pending" ? note || b.failed : note}</p>
+        <h1 className="display h-xl max-w-[9em]">{b.h[words]}</h1>
+        <p className="mt-6 max-w-xl text-xl leading-relaxed">{fill(b.p[sure && !x.emailed ? "link" : words], { email: x.email, time, x: money(x.refundDue) })}</p>
+        <p role="status" className="mt-4 min-h-6 max-w-xl font-semibold text-clay">{note}</p>
 
-        {x.status === "pending" && !checking && (x.payment === "demo" ? (
-          <section className="mt-6 max-w-xl bg-petrol p-7 text-foam">
-            <h2 className="display h-md">{b.test[0]}</h2><p className="mt-3">{b.test[1]}</p>
-            <p className="display mt-5 text-3xl text-sun"><bdi>{money(x.dueNow)}</bdi></p>
-            <div className="mt-6 flex flex-wrap items-center gap-6">
-              <Button as="button" type="button" disabled={busy} onClick={() => act(() => post("demo-pay", { accept: true }))}>{b.test[2]}</Button>
-              <button type="button" disabled={busy} className="link font-semibold" onClick={() => act(() => post("demo-pay", { accept: false }), b.refused)}>{b.test[3]}</button>
-            </div>
+        {x.depositDue > 0 && (
+          <section className="mt-2 max-w-xl bg-petrol p-7 text-foam">
+            <h2 className="font-semibold">{b.deposit[0]}</h2>
+            <p className="display mt-2 text-3xl text-sun"><bdi>{money(x.depositDue)}</bdi></p>
+            <p className="mt-4 whitespace-pre-line leading-relaxed">{x.depositInfo || b.deposit[1]}</p>
           </section>
-        ) : <Button as="button" type="button" tone="ink" className="mt-4" disabled={busy} onClick={() => act(async () => { goToBank(await post("pay")); })}>{b.pay} <bdi>{money(x.dueNow)}</bdi></Button>)}
+        )}
 
-        {x.status === "confirmed" && (
+        {sure && (
           <div className="no-print mt-8 flex flex-wrap gap-x-8 gap-y-4 font-semibold">
             <a href={`/api${path}/calendar.ics?key=${encodeURIComponent(key)}`} className="flex items-center gap-2"><CalendarPlus size={20} /><span className="link">{b.calendar}</span></a>
             <button type="button" onClick={() => window.print()} className="flex items-center gap-2"><Printer size={20} /><span className="link">{b.print}</span></button>
           </div>
         )}
-        {["cancelled", "expired"].includes(x.status) && <BookButton className="mt-6">{b.again}</BookButton>}
-        {x.status === "confirmed" && <div className="no-print mt-16"><Checkin booking={x} copy={copy} send={(guests) => post("checkin", { guests })} /></div>}
+        {["CANCELLED", "REJECTED", "EXPIRED"].includes(x.status) && <BookButton className="mt-6">{b.again}</BookButton>}
+        {sure && <div className="no-print mt-16"><Checkin booking={x} copy={copy} send={(guests) => post("checkin", { guests })} /></div>}
         {x.canCancel && (
           <div className="no-print mt-16 border-t border-ink/30 pt-6">
             <button type="button" className="link" onClick={() => ask.current.showModal()}>{b.cancel}</button>
@@ -135,7 +119,7 @@ export default function Booking({ copy }) {
               <p className="text-xl leading-relaxed">{fill(b.cancelAsk, { x: money(x.refund.amount), n: x.refund.percent })}</p>
               <div className="mt-7 flex flex-wrap items-center gap-6">
                 <Button as="button" type="button" tone="ink" autoFocus onClick={() => ask.current.close()}>{b.cancelNo}</Button>
-                <button type="button" className="link font-semibold text-clay" onClick={() => { ask.current.close(); act(() => post("cancel")); }}>{b.cancelYes}</button>
+                <button type="button" className="link font-semibold text-clay" onClick={cancel}>{b.cancelYes}</button>
               </div>
             </dialog>
           </div>
@@ -143,7 +127,7 @@ export default function Booking({ copy }) {
       </div>
       <aside><div className="lg:sticky lg:top-28">
         <Ticket arrival={x.arrival} departure={x.departure} guests={x.guests} lines={x.lines} total={x.total} copy={copy.book} reference={x.ref}>
-          {x.status === "confirmed" && <dl className="mt-3 space-y-1.5"><div className="flex justify-between"><dt>{b.paid}</dt><dd><bdi>{money(x.paid)}</bdi></dd></div><div className="flex justify-between font-semibold text-sun"><dt>{b.balance}</dt><dd><bdi>{money(Math.max(0, x.total - x.paid))}</bdi></dd></div></dl>}
+          {sure && <dl className="mt-3 space-y-1.5">{[[b.paid, x.paid], ...(x.depositDue ? [[b.deposit[0], x.depositDue]] : []), [b.balance, x.balance - x.depositDue]].map(([k, v], i, rows) => <div key={k} className={`flex justify-between gap-4 ${i === rows.length - 1 ? "font-semibold text-sun" : ""}`}><dt>{k}</dt><dd><bdi>{money(v)}</bdi></dd></div>)}</dl>}
         </Ticket>
       </div></aside>
     </div>

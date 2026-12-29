@@ -1,6 +1,5 @@
 // What the public page needs to know, and the HTML it arrives in.
 import { all, get, settings } from "./db.js";
-import { paymentMethod } from "./bookings.js";
 import { todayInMorocco } from "../shared/stay.js";
 import { HIDDEN, LANGS, PAGES, pageTitle, parsePath, pathTo } from "../shared/pages.js";
 
@@ -8,7 +7,6 @@ export function publicSite() {
   const s = settings();
   return {
     mode: s.mode,
-    payment: paymentMethod(),
     rooms: all("SELECT id, kind, units, capacity, price, bath, name, text, photos FROM rooms WHERE active=1 ORDER BY sort, id"),
     activities: all("SELECT id, category, price, unit, moment, name, text FROM activities WHERE active=1 ORDER BY sort, id"),
     events: all("SELECT id, date, time, title, text FROM events WHERE date>=? ORDER BY date, time LIMIT 40", todayInMorocco()),

@@ -146,6 +146,7 @@ export function Settings() {
   const { say } = useAdmin();
   const [s, , set] = useLoad("/settings");
   const [bad, setBad] = useState("");
+  const [methods, setMethods] = useState(null); // as typed, so a comma can be entered
   if (!s) return null;
   const field = (f) => <Field key={f.k} f={f} value={s[f.k]} bad={bad === f.k} onChange={(v) => set((x) => ({ ...x, [f.k]: v }))} />;
   const group = (title, fields) => <Box title={title}><div className="grid gap-4 sm:grid-cols-2">{fields.map(field)}</div></Box>;
@@ -158,7 +159,14 @@ export function Settings() {
       <div className="grid gap-5 xl:grid-cols-2">
         {group("Contact", [{ k: "email", label: tr("House e-mail (receives everything)", "E-mail de la maison (reçoit tout)") }, { k: "whatsapp", label: "WhatsApp", hint: tr("With country code: 2126…", "Avec l’indicatif : 2126…") }, { k: "phone", label: tr("Phone shown on the site", "Téléphone affiché") }, { k: "instagram", label: "Instagram", hint: "https://instagram.com/…" }])}
         {group(tr("Hours", "Horaires"), [{ k: "checkIn", label: tr("Check-in", "Arrivée") }, { k: "checkOut", label: tr("Check-out", "Départ") }, { k: "restaurantHours", label: "Restaurant" }, { k: "buffetHours", label: tr("Rooftop buffet", "Buffet rooftop") }])}
-        {group(tr("Booking rules", "Règles de réservation"), [{ k: "minNights", label: tr("Minimum nights", "Nuits minimum"), type: "number" }, { k: "minNightsMoroccan", label: tr("Minimum nights, Moroccan guests", "Nuits minimum, clients marocains"), type: "number" }, { k: "depositPercent", label: tr("Deposit in %", "Acompte en %"), type: "number" }, { k: "euroRate", label: tr("Dirhams for one euro", "Dirhams pour un euro"), type: "number", step: "0.01" }, { k: "requestHours", label: tr("Hours a request is held", "Heures de garde d’une demande"), type: "number" }, { k: "idRetentionDays", label: tr("Days identity details are kept after a stay", "Jours de conservation des pièces après le séjour"), type: "number" }])}
+        {group(tr("Booking rules", "Règles de réservation"), [{ k: "minNights", label: tr("Minimum nights", "Nuits minimum"), type: "number" }, { k: "minNightsMoroccan", label: tr("Minimum nights, Moroccan guests", "Nuits minimum, clients marocains"), type: "number" }, { k: "depositPercent", label: tr("Deposit to ask for, in %", "Acompte à demander, en %"), type: "number", hint: tr("0 = no deposit", "0 = pas d’acompte") }, { k: "euroRate", label: tr("Dirhams for one euro", "Dirhams pour un euro"), type: "number", step: "0.01" }, { k: "requestHours", label: tr("Hours a request is held", "Heures de garde d’une demande"), type: "number" }, { k: "idRetentionDays", label: tr("Days identity details are kept after a stay", "Jours de conservation des pièces après le séjour"), type: "number" }])}
+        <Box title={tr("How guests pay", "Comment les clients paient")}>
+          <p className="mb-4 text-sm text-ink/75">{tr("The site never takes money. Cash and bank transfer are always available.", "Le site n’encaisse jamais d’argent. Espèces et virement sont toujours disponibles.")}</p>
+          <div className="grid gap-4">
+            <Field f={{ k: "methods", label: tr("Other methods, separated by commas", "Autres modes, séparés par des virgules"), hint: tr("Example: Card at reception", "Exemple : Carte à la réception") }} bad={bad === "paymentMethods"} value={methods ?? s.paymentMethods.join(", ")} onChange={(v) => { setMethods(v); set((x) => ({ ...x, paymentMethods: v.split(",").map((m) => m.trim()).filter(Boolean) })); }} />
+            {field({ k: "paymentInfo", label: tr("How to send the deposit (bank details). Shown only to confirmed guests", "Comment envoyer l’acompte (coordonnées bancaires). Visible seulement des clients confirmés"), type: "i18nArea" })}
+          </div>
+        </Box>
         <Box title={tr("Refund when a guest cancels", "Remboursement en cas d’annulation")}>
           {s.policy.map((p, i) => <div key={i} className="mb-2 flex flex-wrap items-center gap-2"><input type="number" aria-label={tr("Days", "Jours")} value={p.days} onChange={tier(i, "days")} className={inputClass + " !w-20"} />{tr("days or more before arrival:", "jours ou plus avant l’arrivée :")}<input type="number" aria-label="%" value={p.refund} onChange={tier(i, "refund")} className={inputClass + " !w-20"} />%<button type="button" className="text-sm underline" onClick={() => set((x) => ({ ...x, policy: x.policy.filter((_, j) => j !== i) }))}>{tr("Remove", "Retirer")}</button></div>)}
           <Btn tone="plain" onClick={() => set((x) => ({ ...x, policy: [...x.policy, { days: 30, refund: 100 }] }))}>{tr("Add a step", "Ajouter un palier")}</Btn>

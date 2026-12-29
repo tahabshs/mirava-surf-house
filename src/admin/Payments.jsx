@@ -1,0 +1,66 @@
+import { useState } from "react";
+import { todayInMorocco } from "../../shared/stay.js";
+import { Btn, call, Field, mad, PaymentStatus, shortDate, useAdmin, useTr } from "./kit.jsx";
+
+const KINDS = { payment: ["Payment", "Paiement"], deposit: ["Deposit", "Acompte"], refund: ["Refund", "Remboursement"] };
+const METHODS = { cash: ["Cash", "Espèces"], transfer: ["Bank transfer", "Virement"], card: ["Card", "Carte"], other: ["Other", "Autre"] };
+const blank = () => ({ kind: "payment", amount: "", paidOn: todayInMorocco(), method: "cash", reference: "", note: "", adjustment: "" });
+
+/** Money received and given back for one booking. The site records it; it never moves money. */
+export default function Payments({ booking: b, onSaved }) {
+  const tr = useTr();
+  const { lang, say } = useAdmin();
+  const [line, setLine] = useState(blank);
+  const [over, setOver] = useState(null); // what was still owed, once an amount went above it
+  const [busy, setBusy] = useState(false);
+  const word = (list, k) => (list[k] ? tr(...list[k]) : k);
+  const send = (action, body) => {
+    setBusy(true);
+    return call(`/bookings/${b.id}/${action}`, "POST", body)
+      .then((x) => { setLine(blank()); setOver(null); onSaved(x); say(tr("Saved", "Enregistré"), true); }, (error) => { if (error.code === "over_total") setOver(error.data.max); say(error); })
+      .finally(() => setBusy(false));
+  };
+  const save = (e) => { e.preventDefault(); send(line.kind === "refund" ? "refund" : "payment", { ...line, amount: Number(line.amount) }); };
+  const correct = (p) => {
+    const note = window.prompt(tr(`Cancel this line of ${mad(p.amount)}? It stays visible, and an opposite line is added. Write why:`, `Annuler cette ligne de ${mad(p.amount)} ? Elle reste visible et une ligne opposée est ajoutée. Écrivez pourquoi :`));
+    if (note !== null) send("correct", { payment: p.id, note });
+  };
+  const corrected = new Set(b.payments.map((p) => p.corrects).filter(Boolean));
+  const fields = [
+    { k: "kind", label: tr("Type", "Type"), type: "select", options: Object.keys(KINDS).filter((k) => k !== "refund" || b.paid > 0).map((k) => [k, word(KINDS, k)]) },
+    { k: "amount", label: tr("Amount in MAD", "Montant en MAD"), type: "number" },
+    { k: "paidOn", label: tr("Date", "Date"), type: "date" },
+    { k: "method", label: tr("Method", "Mode"), type: "select", options: b.methods.map((m) => [m, word(METHODS, m)]) },
+    { k: "reference", label: tr("Reference", "Référence") },
+    { k: "note", label: tr("Note", "Note") },
+    ...(over !== null && line.kind !== "refund" ? [{ k: "adjustment", wide: true, label: tr(`Only ${mad(over)} is owed. Why accept more?`, `Seulement ${mad(over)} sont dus. Pourquoi accepter plus ?`) }] : []),
+  ];
+  return (
+    <section className="mt-8 border-t border-ink/20 pt-5">
+      <h3 className="flex flex-wrap items-center gap-3 text-lg font-bold">{tr("Payments", "Paiements")}<PaymentStatus value={b.payment_status} /></h3>
+      <p className="mt-1 text-sm text-ink/75">{tr("Write down money you received or gave back yourself. Nothing is charged or refunded from here.", "Notez l’argent que vous avez reçu ou rendu vous-même. Rien n’est débité ni remboursé d’ici.")}</p>
+      {b.payments.length > 0 && (
+        <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[720px] text-sm">
+          <thead><tr>{[tr("Date", "Date"), tr("Type", "Type"), tr("Method", "Mode"), tr("Reference and note", "Référence et note"), tr("Written by", "Noté par"), "MAD", ""].map((h, i) => <th key={i} className={`pb-1.5 pe-4 ${i === 5 ? "text-end" : "text-start"}`}>{h}</th>)}</tr></thead>
+          <tbody>{b.payments.map((p) => (
+            <tr key={p.id} className={`border-t border-ink/15 align-top ${corrected.has(p.id) ? "text-ink/65 line-through" : ""}`}>
+              <td className="whitespace-nowrap py-2 pe-4">{shortDate(p.paid_on, lang)}</td>
+              <td className="py-2 pe-4">{word(KINDS, p.kind)}{p.corrects && ` (${tr("correction", "correction")})`}</td>
+              <td className="py-2 pe-4">{word(METHODS, p.method)}</td>
+              <td className="py-2 pe-4">{[p.reference, p.note, p.adjustment !== p.note && p.adjustment].filter(Boolean).join(" · ")}</td>
+              <td className="py-2 pe-4">{p.author}</td>
+              <td className="whitespace-nowrap py-2 pe-4 text-end font-semibold">{mad(p.amount)}</td>
+              <td className="py-2 text-end">{!p.corrects && !corrected.has(p.id) && <button type="button" disabled={busy} className="underline" onClick={() => correct(p)}>{tr("Correct", "Corriger")}</button>}</td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      )}
+      {b.status === "REQUESTED" ? <p className="mt-4 font-semibold">{tr("Confirm the request before recording a payment.", "Confirmez la demande avant de noter un paiement.")}</p> : (
+        <form onSubmit={save} className="mt-5">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">{fields.map((f) => <Field key={f.k} f={f} value={line[f.k]} onChange={(v) => setLine((x) => ({ ...x, [f.k]: v }))} />)}</div>
+          <Btn type="submit" className="mt-4" disabled={busy || !line.amount || (over !== null && line.kind !== "refund" && Number(line.amount) > over && !line.adjustment.trim())}>{line.kind === "refund" ? tr("Record the refund", "Noter le remboursement") : tr("Record the payment", "Noter le paiement")}</Btn>
+        </form>
+      )}
+    </section>
+  );
+}

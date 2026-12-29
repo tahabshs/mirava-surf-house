@@ -26,13 +26,21 @@ export const Head = ({ title, children }) => <div className="mb-6 flex flex-wrap
 export const Box = ({ title, children, className = "" }) => <section className={`rounded bg-white p-5 ${className}`}>{title && <h2 className="mb-3 font-bold">{title}</h2>}{children}</section>;
 export const Empty = ({ children }) => <p className="py-6 text-ink/75">{children}</p>;
 
-const STATUS = { confirmed: ["Confirmed", "Confirmée", "bg-glass text-white"], pending: ["Awaiting payment", "Paiement en attente", "bg-sun"], requested: ["To confirm", "À confirmer", "bg-ember"], cancelled: ["Cancelled", "Annulée", "bg-ink/15"], expired: ["Expired", "Expirée", "bg-ink/15"] };
+const STATUS = {
+  REQUESTED: ["To confirm", "À confirmer", "bg-ember"], CONFIRMED: ["Confirmed", "Confirmée", "bg-glass text-white"], CHECKED_IN: ["In the house", "Sur place", "bg-petrol text-white"], CHECKED_OUT: ["Left", "Partie", "bg-foam"],
+  CANCELLED: ["Cancelled", "Annulée", "bg-ink/15"], REJECTED: ["Refused", "Refusée", "bg-ink/15"], NO_SHOW: ["Did not come", "Non présentée", "bg-clay text-white"], EXPIRED: ["Expired", "Expirée", "bg-ink/15"],
+};
+const PAYMENT = {
+  UNPAID: ["Nothing received", "Rien reçu", "bg-ember"], DEPOSIT_RECEIVED: ["Deposit received", "Acompte reçu", "bg-sun"], PARTIALLY_PAID: ["Partly paid", "Payé en partie", "bg-sun"],
+  FULLY_PAID: ["Fully paid", "Tout payé", "bg-glass text-white"], REFUNDED: ["Refunded", "Remboursé", "bg-ink/15"],
+};
 export const STATUSES = Object.keys(STATUS);
-export function Status({ value }) {
+function Badge({ words: [en, fr, tone] }) {
   const tr = useTr();
-  const [en, fr, tone] = STATUS[value];
   return <span className={`inline-block whitespace-nowrap rounded px-2 py-0.5 text-xs font-bold ${tone}`}>{tr(en, fr)}</span>;
 }
+export const Status = ({ value }) => <Badge words={STATUS[value]} />;
+export const PaymentStatus = ({ value }) => <Badge words={PAYMENT[value]} />;
 export const useStatusName = () => { const tr = useTr(); return (s) => tr(STATUS[s][0], STATUS[s][1]); };
 
 export const inputClass = "w-full rounded border border-ink/30 bg-white px-3 py-2 text-[15px] focus:border-ink focus:outline-none focus:ring-2 focus:ring-sun";

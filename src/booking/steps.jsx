@@ -199,17 +199,10 @@ export function YouStep({ plan, set, quote, errors, terms, setTerms, copy }) {
         <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="absolute h-0 w-0 opacity-0" />
       </div>
 
-      {site.payment === "request" ? <p className="mt-10 max-w-2xl text-lg">{fill(y.request, { h: site.rules.requestHours })}</p> : quote && (
-        <div className="mt-10 max-w-3xl">
-          <p id="pay-now" className="mb-3 text-lg font-semibold">{y.pay}</p>
-          <div role="radiogroup" aria-labelledby="pay-now" className="grid gap-3 sm:grid-cols-2">
-            {[["deposit", quote.deposit, fill(y.rest, { x: formatMoney(quote.total - quote.deposit, lang) })], ["full", quote.total, y.nothing]].map(([k, amount, note]) => (
-              <Choice key={k} on={plan.pay === k} onClick={() => set({ pay: k })} className="!p-5"><span className="block">{y[k]}</span><Money value={amount} className="display mt-1 block text-2xl" /><span className="mt-1 block text-sm font-normal">{note}</span></Choice>
-            ))}
-          </div>
-          {site.payment === "cmi" && <p className="mt-3 text-sm">{y.secure}</p>}
-        </div>
-      )}
+      <div className="mt-10 max-w-2xl space-y-3 text-lg">
+        <p>{fill(y.request, { h: site.rules.requestHours })}</p>
+        {quote?.deposit > 0 && <p>{fill(y.deposit, { x: formatMoney(quote.deposit, lang) })}</p>}
+      </div>
 
       {site.hasPromos && (
         <div className="mt-8 max-w-sm">

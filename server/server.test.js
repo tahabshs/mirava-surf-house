@@ -1,28 +1,18 @@
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { after, before, test } from "node:test";
+import { code, day, guest, serve } from "./test-setup.js";
 
-// A throw-away database and a made-up bank account: the real ones are never touched.
-Object.assign(process.env, { DATA_DIR: mkdtempSync(path.join(tmpdir(), "mirava-")), ADMIN_PASSWORD: "test-password", CMI_CLIENT_ID: "600000000", CMI_STORE_KEY: "KEY|1\\2", SMTP_HOST: "", SITE_URL: "https://example.test" });
 const { all, get, insert, run, saveSetting, update } = await import("./db.js");
 const { availability, byId, cancelBooking, createBooking, expireHolds, quote } = await import("./bookings.js");
-const { cmiForm, cmiHash } = await import("./payments.js");
+const { recordPayment } = await import("./payments.js");
 const { applyFeed, exportFeed, parseCalendar } = await import("./ical.js");
-const { createApp } = await import("./app.js");
-const { addDays, todayInMorocco } = await import("../shared/stay.js");
 
-const day = (n) => addDays(todayInMorocco(), n);
 const [dorm, double] = all("SELECT * FROM rooms ORDER BY id");
 const lesson = get("SELECT * FROM activities WHERE price=300");
-const guest = { name: "Test Guest", email: "guest@example.test", phone: "+212600000000", terms: true, lang: "fr" };
-const ask = (x = {}) => ({ arrival: day(30), departure: day(34), guests: 2, profile: "international", roomId: dorm.id, plan: "deposit", ...guest, ...x });
-const code = (c) => (e) => e.code === c;
-let server, base;
-before(() => new Promise((r) => { server = createApp().listen(0, () => { base = `http://localhost:${server.address().port}`; r(); }); }));
-after(() => { server.closeAllConnections(); server.close(); });
-const post = (url, body, headers = {}) => fetch(base + url, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
+const ask = (x = {}) => ({ arrival: day(30), departure: day(34), guests: 2, profile: "international", roomId: dorm.id, ...guest, ...x });
+let web, base, post;
+before(async () => { web = await serve(); ({ base, post } = web); });
+after(() => web.close());
 
 test("price: beds, rooms, seasons, extras, deposit", () => {
   assert.equal(quote(ask()).total, 180 * 2 * 4);
@@ -30,8 +20,6 @@ test("price: beds, rooms, seasons, extras, deposit", () => {
   const q = quote(ask({ extras: [{ id: lesson.id, days: [day(31), day(32), day(32)], qty: 2 }] }));
   assert.equal(q.total, 1440 + 300 * 2 * 2);
   assert.equal(q.deposit, Math.ceil(q.total * 0.3));
-  assert.equal(q.dueNow, q.deposit);
-  assert.equal(quote(ask({ plan: "full" })).dueNow, 1440);
   const id = insert("seasons", { name: "High", start: day(32), end: day(33), percent: 50, prices: { [double.id]: 700 } });
   assert.equal(quote(ask()).total, 2 * (180 + 180 + 270 + 270));
   assert.equal(quote(ask({ roomId: double.id })).total, 550 * 2 + 700 * 2);
@@ -68,52 +56,22 @@ test("no bed is sold twice, and leaving day is free for the next guest", () => {
   assert.equal(quote(ask({ ...at, guests: 4 })).units, 4);
 });
 
-test("an unpaid hold gives its beds back", () => {
+test("an unanswered request gives its beds back", () => {
   const b = createBooking(ask({ arrival: day(80), departure: day(84), guests: 6 }));
   assert.throws(() => quote(ask({ arrival: day(80), departure: day(84) })), code("unavailable"));
   update("bookings", b.id, { hold_until: "2020-01-01T00:00:00.000Z" });
   assert.equal(quote(ask({ arrival: day(80), departure: day(84), guests: 6 })).units, 6);
   expireHolds();
-  assert.equal(byId(b.id).status, "expired");
+  assert.equal(byId(b.id).status, "EXPIRED");
 });
 
 test("cancelling refunds what the policy says", () => {
   for (const [away, percent] of [[30, 100], [10, 50], [3, 0]]) {
     const b = createBooking(ask({ arrival: day(away), departure: day(away + 4), roomId: double.id }));
-    update("bookings", b.id, { status: "confirmed", paid: 1000 });
+    update("bookings", b.id, { status: "CONFIRMED" });
+    recordPayment(b, { amount: 1000, method: "cash" }, "Tester");
     assert.equal(cancelBooking(byId(b.id), { by: "guest" }).refund_due, percent * 10);
   }
-});
-
-const callback = (fields, key = process.env.CMI_STORE_KEY) => fetch(base + "/api/pay/cmi/callback", { method: "POST", body: new URLSearchParams({ ...fields, HASH: cmiHash(fields, key) }) }).then((r) => r.text());
-const paidFields = (form, extra = {}) => ({ oid: form.fields.oid, amount: form.fields.amount, ProcReturnCode: "00", Response: "Approved", TransId: "T1", BillToName: "Test Guest", "EXTRA.10": "b", "EXTRA.9": "a", ...extra });
-
-test("card payment: only a correctly signed, full payment confirms", async () => {
-  const b = createBooking(ask({ arrival: day(100), departure: day(104) }));
-  const form = cmiForm(b, "https://example.test");
-  assert.equal(form.fields.amount, "432.00");
-  assert.equal(await callback(paidFields(form), "wrong"), "FAILURE");
-  assert.equal(await callback(paidFields(form, { ProcReturnCode: "05" })), "APPROVED");
-  assert.equal(byId(b.id).status, "pending");
-  const retry = cmiForm(b, "https://example.test");
-  assert.equal(await callback(paidFields(retry, { amount: "1.00" })), "APPROVED");
-  assert.equal(byId(b.id).status, "pending");
-  const good = cmiForm(b, "https://example.test");
-  assert.equal(await callback(paidFields(good)), "ACTION=POSTAUTH");
-  assert.equal(await callback(paidFields(good)), "ACTION=POSTAUTH");
-  assert.equal(byId(b.id).status, "confirmed");
-  assert.equal(byId(b.id).paid, 432);
-});
-
-test("card payment that arrives after the bed is gone is not captured", async () => {
-  const at = { arrival: day(120), departure: day(124), guests: 6 };
-  const late = createBooking(ask(at));
-  const form = cmiForm(late, "https://example.test");
-  update("bookings", late.id, { hold_until: "2020-01-01T00:00:00.000Z" });
-  createBooking(ask(at));
-  assert.equal(await callback(paidFields(form)), "APPROVED");
-  assert.notEqual(byId(late.id).status, "confirmed");
-  assert.equal(get("SELECT status FROM payments WHERE oid=?", form.fields.oid).status, "conflict");
 });
 
 test("calendars: import blocks beds, our own bookings do not echo back", () => {
@@ -141,8 +99,10 @@ test("web: private pages need their key, back office needs its password", async 
   const b = createBooking(ask({ arrival: day(150), departure: day(154) }));
   assert.equal((await fetch(`${base}/api/bookings/${b.ref}?key=nope`)).status, 404);
   const mine = await (await fetch(`${base}/api/bookings/${b.ref}?key=${b.token}`)).json();
-  assert.equal(mine.status, "pending");
+  assert.equal(mine.status, "REQUESTED");
   assert.equal(mine.token, undefined);
+  for (const gone of ["pay", "demo-pay"]) assert.equal((await post(`/api/bookings/${b.ref}/${gone}`, { key: b.token, accept: true })).status, 404, gone);
+  for (const gone of ["callback", "return"]) assert.equal((await post(`/api/pay/cmi/${gone}`, {})).status, 404, gone);
   for (const p of ["overview", "bookings", "settings", "export/payments.csv", "export/backup.db", "rooms"]) assert.equal((await fetch(`${base}/api/admin/${p}`)).status, 401, p);
   assert.equal((await post("/api/admin/login", { password: "no" })).status, 401);
   const login = await post("/api/admin/login", { password: "test-password" });

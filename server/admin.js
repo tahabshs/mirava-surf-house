@@ -1,12 +1,13 @@
 // Back office: one password, signed session cookie, JSON only.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import express from "express";
 import { all, db, DEFAULT_SETTINGS, get, insert, now, run, saveSetting, settings, transaction, update } from "./db.js";
 import { env } from "./env.js";
-import { byId, cancelBooking, confirmBooking, createManual, fail, freeUnits, paymentMethod, purgeCheckins, quote, recordPayment } from "./bookings.js";
-import { paymentsOf, recordRefund } from "./payments.js";
+import { byId, cancelBooking, confirmBooking, createManual, fail, freeUnits, quote } from "./bookings.js";
+import { copyDatabase } from "./migrations.js";
+import { correctLine, paymentMethods, paymentsOf, recordPayment, recordRefund } from "./payments.js";
 import { newToken, syncFeeds } from "./ical.js";
 import { mailStatus } from "./mail.js";
 import { addDays, CATEGORIES, eachNight, isDate, MOMENTS, todayInMorocco } from "../shared/stay.js";
@@ -64,6 +65,8 @@ const SETTINGS = {
   email: (v, k) => (!v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? String(v).trim() : bad(k)),
   whatsapp: (v) => String(v || "").replace(/\D/g, "").slice(0, 16),
   instagram: (v, k) => (!v || /^https:\/\/(www\.)?instagram\.com\/\S+$/.test(v) ? v : bad(k)),
+  paymentMethods: (v, k) => (Array.isArray(v) && v.length <= 10 ? [...new Set(v.map((x) => str(40)(x)).filter((x) => x && !["cash", "transfer"].includes(x)))] : bad(k)),
+  paymentInfo: (v) => i18n(v, "text"), // may stay empty
   phone: str(40), checkIn: str(60), checkOut: str(60), restaurantHours: str(120), buffetHours: str(120),
   company: (v) => Object.fromEntries(Object.keys(DEFAULT_SETTINGS.company).map((k) => [k, String(v?.[k] ?? "").trim().slice(0, 300)])),
   texts: (v) => Object.fromEntries(["en", "fr", "ar"].map((l) => [l, Object.fromEntries(Object.entries(v?.[l] || {}).filter(([k, t]) => /^[\w.]{1,80}$/.test(k) && typeof t === "string").map(([k, t]) => [k, t.slice(0, 3000)]))])),
@@ -81,7 +84,6 @@ function checklist() {
     { id: "smtp", ok: mailStatus().configured, required: true },
     { id: "siteUrl", ok: Boolean(env.siteUrl), required: true },
     { id: "whatsapp", ok: Boolean(s.whatsapp) },
-    { id: "payment", ok: Boolean(env.cmi) },
     { id: "photos", ok: Object.keys(s.photos || {}).length > 0 },
     { id: "waves", ok: Boolean(env.waveKey) },
   ];
@@ -91,14 +93,9 @@ function checklist() {
 const TYPES = [["jpg", (b) => b[0] === 0xff && b[1] === 0xd8], ["png", (b) => b.readUInt32BE(0) === 0x89504e47], ["webp", (b) => b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP"]];
 export function backup(name = todayInMorocco()) {
   const dir = path.join(env.dataDir, "backups");
-  db.exec(`VACUUM INTO '${tmpName(dir, name).replaceAll("'", "''")}'`);
+  const file = copyDatabase(db, path.join(dir, `mirava-${name}.db`)); // today's copy is replaced by a fresher one
   const mine = readdirSync(dir).filter((f) => /^mirava-\d{4}-\d\d-\d\d\.db$/.test(f)).sort();
   mine.slice(0, -14).forEach((f) => unlinkSync(path.join(dir, f))); // keep two weeks
-  return path.join(dir, `mirava-${name}.db`);
-}
-function tmpName(dir, name) {
-  const file = path.join(dir, `mirava-${name}.db`);
-  if (existsSync(file)) unlinkSync(file); // today's copy is replaced by a fresher one
   return file;
 }
 
@@ -133,17 +130,16 @@ export function adminRouter() {
     const today = todayInMorocco();
     const s = settings();
     const test = s.mode === "live" ? 0 : 1;
-    const brief = "SELECT id, ref, name, guests, units, arrival, departure, status, total, paid, room_id, phone FROM bookings WHERE test=?";
+    const brief = "SELECT id, ref, name, guests, units, arrival, departure, status, total, paid, balance, payment_status, room_id, phone FROM stays WHERE test=?";
     const rooms = all("SELECT * FROM rooms WHERE active=1");
     const beds = rooms.reduce((n, x) => n + x.units, 0);
     res.json({
-      mode: s.mode, payment: paymentMethod(), mail: mailStatus(), checklist: checklist(), today,
-      arriving: all(`${brief} AND status='confirmed' AND arrival=?`, test, today), leaving: all(`${brief} AND status='confirmed' AND departure=?`, test, today),
-      inHouse: get("SELECT COALESCE(SUM(guests),0) n FROM bookings WHERE test=? AND status='confirmed' AND arrival<=? AND departure>?", test, today, today).n,
-      requests: all(`${brief} AND status='requested' ORDER BY created`, test),
-      refunds: all("SELECT id, ref, name, refund_due FROM bookings WHERE test=? AND refund_due>0", test),
-      conflicts: all("SELECT b.id, b.ref, b.name, p.amount FROM payments p JOIN bookings b ON b.id=p.booking_id WHERE p.status='conflict'"),
-      upcoming: all(`${brief} AND status='confirmed' AND arrival>? ORDER BY arrival LIMIT 8`, test, today),
+      mode: s.mode, mail: mailStatus(), checklist: checklist(), today,
+      arriving: all(`${brief} AND status='CONFIRMED' AND arrival=?`, test, today), leaving: all(`${brief} AND status='CONFIRMED' AND departure=?`, test, today),
+      inHouse: get("SELECT COALESCE(SUM(guests),0) n FROM bookings WHERE test=? AND status='CONFIRMED' AND arrival<=? AND departure>?", test, today, today).n,
+      requests: all(`${brief} AND status='REQUESTED' ORDER BY created`, test),
+      refunds: all("SELECT id, ref, name, refund_due FROM stays WHERE test=? AND refund_due>0", test),
+      upcoming: all(`${brief} AND status='CONFIRMED' AND arrival>? ORDER BY arrival LIMIT 8`, test, today),
       occupancy: eachNight(today, addDays(today, 30)).map((d) => ({ date: d, share: beds ? 1 - rooms.reduce((n, x) => n + freeUnits(x, d, addDays(d, 1)), 0) / beds : 0 })),
       unread: get("SELECT COUNT(*) n FROM messages WHERE read=0").n,
       visits: all("SELECT day, SUM(count) count FROM visits WHERE day>=? GROUP BY day ORDER BY day", addDays(today, -29)),
@@ -159,7 +155,7 @@ export function adminRouter() {
     res.json({
       from, to,
       rooms: all("SELECT * FROM rooms WHERE active=1 ORDER BY sort, id").map((x) => ({ id: x.id, name: x.name, units: x.units, kind: x.kind, free: eachNight(from, to).map((d) => freeUnits(x, d, addDays(d, 1))) })),
-      bookings: all("SELECT id, ref, name, room_id, units, arrival, departure, status FROM bookings WHERE test=? AND arrival<? AND departure>? AND (status='confirmed' OR (status IN ('pending','requested') AND hold_until>?)) ORDER BY arrival", test, to, from, now()),
+      bookings: all("SELECT id, ref, name, room_id, units, arrival, departure, status FROM bookings WHERE test=? AND arrival<? AND departure>? AND (status='CONFIRMED' OR (status='REQUESTED' AND hold_until>?)) ORDER BY arrival", test, to, from, now()),
       blocks: all("SELECT * FROM blocks WHERE start<? AND end>? ORDER BY start", to, from),
     });
   });
@@ -168,25 +164,24 @@ export function adminRouter() {
   r.get("/bookings", (req, res) => {
     const q = `%${String(req.query.q || "").slice(0, 80)}%`;
     const status = String(req.query.status || "");
-    res.json(all("SELECT * FROM bookings WHERE test=? AND (?='' OR status=?) AND (ref LIKE ? OR name LIKE ? OR email LIKE ? OR phone LIKE ?) ORDER BY arrival DESC, id DESC LIMIT 300", settings().mode === "live" ? 0 : 1, status, status, q, q, q, q));
+    res.json(all("SELECT * FROM stays WHERE test=? AND (?='' OR status=?) AND (ref LIKE ? OR name LIKE ? OR email LIKE ? OR phone LIKE ?) ORDER BY arrival DESC, id DESC LIMIT 300", settings().mode === "live" ? 0 : 1, status, status, q, q, q, q));
   });
   const booking = (req) => byId(Number(req.params.id) || 0) || fail("not_found", 404);
-  const full = (b) => ({ ...b, payments: paymentsOf(b.id), checkin: get("SELECT data, created FROM checkins WHERE booking_id=?", b.id) || null });
+  const full = (b) => ({ ...b, payments: paymentsOf(b.id), methods: paymentMethods(), checkin: get("SELECT data, created FROM checkins WHERE booking_id=?", b.id) || null });
   r.get("/bookings/:id", (req, res) => res.json(full(booking(req))));
   r.post("/quote", (req, res) => res.json(quote(req.body, { staff: true })));
   r.post("/bookings", (req, res) => res.json(full(createManual(req.body))));
   r.post("/bookings/:id/:action", (req, res) => {
     const b = booking(req);
-    const { amount, method, note } = req.body || {};
+    const body = req.body || {};
+    const author = "Back office"; // one shared sign-in for now
     const actions = {
-      confirm: () => (b.status === "requested" ? confirmBooking(b) : fail("not_active", 409)),
-      cancel: () => cancelBooking(b, { by: "house", refund: Number.isInteger(amount) && amount >= 0 && amount <= b.paid ? amount : undefined }),
-      payment: () => {
-        if (!Number.isInteger(amount) || amount < 1 || amount > 1e6) fail("amount");
-        recordPayment(b, { amount, method: ["cash", "transfer", "card"].includes(method) ? method : "cash", detail: String(note || "").slice(0, 200) });
-      },
-      refund: () => recordRefund(b, amount, String(note || "").slice(0, 200)),
-      note: () => update("bookings", b.id, { staff_note: String(note || "").slice(0, 3000) }),
+      confirm: () => (b.status === "REQUESTED" ? confirmBooking(b) : fail("not_active", 409)),
+      cancel: () => cancelBooking(b, { by: "house", refund: body.amount }),
+      payment: () => recordPayment(b, body, author),
+      refund: () => recordRefund(b, body, author),
+      correct: () => correctLine(b, body, author),
+      note: () => update("bookings", b.id, { staff_note: String(body.note || "").slice(0, 3000) }),
     };
     (actions[Object.hasOwn(actions, req.params.action) ? req.params.action : ""] || (() => fail("not_found", 404)))();
     res.json(full(byId(b.id)));
@@ -226,11 +221,14 @@ export function adminRouter() {
   const range = (req) => [isDate(req.query.from) ? req.query.from : "2000-01-01", isDate(req.query.to) ? req.query.to : "2999-12-31"];
   const file = (res, name, body) => res.set({ "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${name}"` }).send(body);
   r.get("/export/payments.csv", (req, res) => {
-    const rows = all("SELECT p.created, b.ref, b.name, p.method, p.amount, p.detail, b.arrival, b.departure FROM payments p JOIN bookings b ON b.id=p.booking_id WHERE p.status='paid' AND b.test=? AND substr(p.created,1,10) BETWEEN ? AND ? ORDER BY p.created", settings().mode === "live" ? 0 : 1, ...range(req));
-    file(res, "mirava-paiements.csv", csv([["Date", "Référence", "Client", "Mode", "Montant MAD TTC", "Détail", "Arrivée", "Départ"], ...rows.map((x) => [x.created.slice(0, 10), x.ref, x.name, x.method, x.amount, x.detail, x.arrival, x.departure])]));
+    const kinds = { deposit: "Acompte", payment: "Paiement", refund: "Remboursement" };
+    const ways = { cash: "Espèces", transfer: "Virement", card: "Carte", other: "Autre" };
+    const rows = all("SELECT p.*, b.ref, b.name, b.arrival, b.departure FROM payments p JOIN bookings b ON b.id=p.booking_id WHERE b.test=? AND p.paid_on BETWEEN ? AND ? ORDER BY p.paid_on, p.id", settings().mode === "live" ? 0 : 1, ...range(req));
+    file(res, "mirava-paiements.csv", csv([["Date", "Réservation", "Client", "Type", "Mode", "Montant MAD TTC", "Référence du paiement", "Note", "Dérogation", "Noté par", "Noté le", "Arrivée", "Départ"],
+      ...rows.map((x) => [x.paid_on, x.ref, x.name, kinds[x.kind] + (x.corrects ? " (correction)" : ""), ways[x.method] || x.method, x.amount, x.reference, x.note, x.adjustment, x.author, x.created.slice(0, 16).replace("T", " "), x.arrival, x.departure])]));
   });
   r.get("/export/bookings.csv", (req, res) => {
-    const rows = all("SELECT b.*, r.name room FROM bookings b JOIN rooms r ON r.id=b.room_id WHERE b.test=? AND b.arrival BETWEEN ? AND ? ORDER BY b.arrival", settings().mode === "live" ? 0 : 1, ...range(req));
+    const rows = all("SELECT b.*, r.name room FROM stays b JOIN rooms r ON r.id=b.room_id WHERE b.test=? AND b.arrival BETWEEN ? AND ? ORDER BY b.arrival", settings().mode === "live" ? 0 : 1, ...range(req));
     file(res, "mirava-reservations.csv", csv([["Référence", "Statut", "Client", "E-mail", "Téléphone", "Profil", "Arrivée", "Départ", "Personnes", "Chambre", "Unités", "Hébergement MAD", "Activités MAD", "Remise MAD", "Total MAD TTC", "Payé MAD"],
       ...rows.map((b) => { const sum = (t) => b.lines.filter((l) => l.type === t).reduce((n, l) => n + l.amount, 0); return [b.ref, b.status, b.name, b.email, b.phone, b.profile, b.arrival, b.departure, b.guests, JSON.parse(typeof b.room === "string" ? b.room : JSON.stringify(b.room)).fr, b.units, sum("stay"), sum("extra"), sum("promo"), b.total, b.paid]; })]));
   });
@@ -257,4 +255,3 @@ export function adminRouter() {
   });
   return r;
 }
-export { purgeCheckins };

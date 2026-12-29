@@ -3,8 +3,7 @@ import path from "node:path";
 import express from "express";
 import { insert, now, run, settings } from "./db.js";
 import { env } from "./env.js";
-import { ApiError, availability, byKey, cancelBooking, createBooking, expireHolds, fail, guestView, paymentMethod, purgeCheckins, quote, saveCheckin, validEmail } from "./bookings.js";
-import { cmiCallback, cmiForm, demoPayment } from "./payments.js";
+import { ApiError, availability, byKey, cancelBooking, createBooking, expireHolds, fail, guestView, purgeCheckins, quote, saveCheckin, validEmail } from "./bookings.js";
 import { exportFeed, stayCalendar, syncFeeds } from "./ical.js";
 import { flushMail, mailMessage, mailStatus, rememberBase } from "./mail.js";
 import { adminRouter, backup } from "./admin.js";
@@ -52,7 +51,6 @@ export function createApp({ dist } = {}) {
 
   const api = express.Router();
   api.use(express.json({ limit: "400kb" }));
-  api.use(express.urlencoded({ extended: false, limit: "100kb" }));
 
   api.get("/site", (_req, res) => res.set("Cache-Control", "no-store").json(publicSite()));
   api.get("/waves", async (_req, res) => {
@@ -67,32 +65,17 @@ export function createApp({ dist } = {}) {
   });
   api.post("/quote", (req, res) => res.json(quote(req.body || {})));
 
-  const start = (b, req) =>
-    b.status !== "pending" ? { type: "done" } : paymentMethod() === "cmi" ? cmiForm(b, baseOf(req)) : { type: "demo" };
   api.post("/bookings", limit(8, 15), (req, res) => {
     if (req.body?.website) fail("invalid"); // hidden field that only robots fill in
     const b = createBooking(req.body || {});
     flushMail();
-    res.json({ ref: b.ref, key: b.token, next: start(b, req) });
+    res.json({ ref: b.ref, key: b.token });
   });
   const mine = (req) => byKey(req.params.ref, req.query.key || req.body?.key);
   api.get("/bookings/:ref", limit(120, 5), (req, res) => { expireHolds(); res.set("Cache-Control", "no-store").json(guestView(mine(req))); });
-  api.post("/bookings/:ref/pay", limit(20, 15), (req, res) => {
-    const b = mine(req);
-    if (b.status !== "pending" || b.hold_until <= now()) fail("not_active", 409);
-    res.json(start(b, req));
-  });
-  api.post("/bookings/:ref/demo-pay", (req, res) => { const b = demoPayment(mine(req), req.body.accept === true); flushMail(); res.json(guestView(b)); });
   api.post("/bookings/:ref/cancel", (req, res) => { const b = cancelBooking(mine(req), { by: "guest" }); flushMail(); res.json(guestView(b)); });
   api.post("/bookings/:ref/checkin", (req, res) => { const b = mine(req); saveCheckin(b, req.body.guests); res.json(guestView(b)); });
   api.get("/bookings/:ref/calendar.ics", (req, res) => res.set({ "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'attachment; filename="mirava.ics"' }).send(stayCalendar(mine(req))));
-
-  api.post("/pay/cmi/callback", (req, res) => { const answer = cmiCallback(req.body || {}); flushMail(); res.type("text/plain").send(answer); });
-  // The bank sends the guest back with a POST; only the signed callback above confirms anything.
-  api.all("/pay/cmi/return", (req, res) => {
-    const b = byKey(req.query.ref, req.query.key);
-    res.redirect(303, `/${b.lang}/booking?ref=${b.ref}&key=${b.token}&paid=1`);
-  });
 
   api.post("/message", limit(6, 15), (req, res) => {
     const { subject, email, fields, trap } = req.body || {};

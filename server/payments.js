@@ -1,97 +1,60 @@
-// CMI "3D Pay Hosting": the guest pays on the bank's page; the bank then calls us back, signed.
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { all, get, insert, now, run, transaction, update } from "./db.js";
-import { env } from "./env.js";
-import { byId, confirmBooking, fail, freeUnits, recordPayment, refreshPaid } from "./bookings.js";
-import { mailBooking } from "./mail.js";
+// Money received and given back outside the site, written down by the team. No money ever moves from here.
+// Lines are only added (the database refuses changes); a mistake is cancelled by a second, opposite line.
+import { all, get, insert, now, settings, transaction } from "./db.js";
+import { byId, fail, text } from "./bookings.js";
+import { isDate, todayInMorocco } from "../shared/stay.js";
 
-/** Same order as PHP's natcasesort, which the CMI signature relies on. */
-function natural(a, b) {
-  const split = (s) => s.toUpperCase().match(/\d+|\D+/g) || [];
-  const x = split(a), y = split(b);
-  for (let i = 0; i < Math.min(x.length, y.length); i++) {
-    const numeric = /^\d/.test(x[i]) && /^\d/.test(y[i]);
-    const d = numeric ? Number(x[i]) - Number(y[i]) : x[i] < y[i] ? -1 : x[i] > y[i] ? 1 : 0;
-    if (d) return d;
-  }
-  return x.length - y.length;
+const LARGEST = 10_000_000;
+export const paymentMethods = () => ["cash", "transfer", ...settings().paymentMethods];
+
+/** What can still be received without a written reason. Nothing more is owed once a stay is off. */
+const owed = (b) => (["CANCELLED", "REJECTED", "EXPIRED"].includes(b.status) ? 0 : Math.max(0, b.total - b.paid));
+
+function readLine(input) {
+  const { amount, method } = input;
+  const paidOn = input.paidOn || todayInMorocco();
+  if (!Number.isInteger(amount) || amount < 1 || amount > LARGEST) fail("amount");
+  if (!isDate(paidOn) || paidOn > todayInMorocco()) fail("paid_on");
+  if (!paymentMethods().includes(method)) fail("method");
+  return { amount, method, paid_on: paidOn, reference: text(input.reference, 120), note: text(input.note, 500) };
 }
-const escape = (v) => String(v).trim().replaceAll("\\", "\\\\").replaceAll("|", "\\|");
-export function cmiHash(fields, storeKey) {
-  const names = Object.keys(fields).filter((k) => !["hash", "encoding"].includes(k.toLowerCase())).sort(natural);
-  return createHash("sha512").update([...names.map((k) => escape(fields[k])), escape(storeKey)].join("|"), "utf8").digest("base64");
-}
+/** Same checks for every line, on figures read inside the transaction. */
+const write = (id, author, work) => transaction(() => {
+  const line = work(byId(id));
+  insert("payments", { booking_id: id, created: now(), author, ...line });
+  return byId(id);
+});
 
-/** Fields the browser posts to the bank. */
-export function cmiForm(b, base) {
-  const attempt = get("SELECT COUNT(*) n FROM payments WHERE booking_id=?", b.id).n + 1;
-  const oid = `${b.ref}-${attempt}-${randomBytes(2).toString("hex")}`;
-  insert("payments", { booking_id: b.id, oid, created: now(), amount: b.due_now, method: "cmi", status: "started" });
-  const back = `${base}/api/pay/cmi/return?ref=${b.ref}&key=${b.token}`;
-  const fields = {
-    clientid: env.cmi.clientId, storetype: "3D_PAY_HOSTING", trantype: "PreAuth", amount: b.due_now.toFixed(2), currency: "504", oid,
-    okUrl: back, failUrl: back, callbackUrl: `${base}/api/pay/cmi/callback`, shopurl: `${base}/${b.lang}`, lang: b.lang, email: b.email, BillToName: b.name, tel: b.phone,
-    rnd: randomBytes(12).toString("hex"), hashAlgorithm: "ver3", encoding: "UTF-8", AutoRedirect: "true", refreshtime: "5",
-  };
-  return { type: "cmi", action: env.cmi.gateway, fields: { ...fields, HASH: cmiHash(fields, env.cmi.storeKey) } };
-}
-
-const same = (a, b) => {
-  const x = Buffer.from(String(a)), y = Buffer.from(String(b));
-  return x.length === y.length && timingSafeEqual(x, y);
-};
-const ENTITIES = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#039;": "'", "&#39;": "'" };
-const unescapeHtml = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v).replace(/&(?:amp|lt|gt|quot|#0?39);/g, (m) => ENTITIES[m])]));
-
-/** Returns the word the bank expects: capture the money, only acknowledge, or refuse. */
-export function cmiCallback(body) {
-  if (!env.cmi) return "FAILURE";
-  const { storeKey } = env.cmi;
-  const signature = body.HASH ?? body.hash;
-  if (!signature || ![body, unescapeHtml(body)].some((f) => same(cmiHash(f, storeKey), signature))) return "FAILURE";
-  return transaction(() => {
-    const p = get("SELECT * FROM payments WHERE oid=?", String(body.oid || ""));
-    if (!p) return "FAILURE";
-    if (p.status === "paid") return "ACTION=POSTAUTH"; // the bank may call twice
-    if (p.status === "conflict") return "APPROVED";
-    const approved = body.ProcReturnCode === "00" && Math.round(Number(body.amount) * 100) === p.amount * 100;
-    const detail = [body.TransId, body.maskedCreditCard, body.ProcReturnCode].filter(Boolean).join(" ").slice(0, 200);
-    if (!approved) {
-      update("payments", p.id, { status: "failed", detail });
-      return "APPROVED";
-    }
-    const b = byId(p.booking_id);
-    const room = get("SELECT * FROM rooms WHERE id=?", b.room_id);
-    const stillFree = ["pending", "expired"].includes(b.status) && freeUnits(room, b.arrival, b.departure, { exceptBooking: b.id }) >= b.units;
-    if (!stillFree) {
-      // Paid after the hold ran out and the bed is gone: authorised but not captured, a person decides.
-      update("payments", p.id, { status: "conflict", detail });
-      mailBooking("house_conflict", b);
-      return "APPROVED";
-    }
-    update("payments", p.id, { status: "paid", detail });
-    refreshPaid(b.id);
-    confirmBooking(byId(b.id));
-    return "ACTION=POSTAUTH";
+/** `adjustment` is the written reason for accepting more than what is owed. */
+export function recordPayment(b, input, author) {
+  const line = readLine(input);
+  const adjustment = text(input.adjustment, 300);
+  return write(b.id, author, (fresh) => {
+    if (fresh.status === "REQUESTED") fail("not_confirmed", 409);
+    if (line.amount > owed(fresh) && !adjustment) fail("over_total", 409, { max: owed(fresh) });
+    return { ...line, kind: input.kind === "deposit" ? "deposit" : "payment", adjustment: line.amount > owed(fresh) ? adjustment : "" };
   });
 }
 
-/** Test mode without a bank contract: the whole flow, with a pretend payment. */
-export function demoPayment(b, accept) {
-  if (!b.test || b.status !== "pending" || b.hold_until <= now()) fail("not_active", 409);
-  if (!accept) return b;
-  return transaction(() => {
-    recordPayment(b, { amount: b.due_now, method: "demo", detail: "Test, no money moved" });
-    return confirmBooking(byId(b.id));
+/** Written down after the team has given the money back. */
+export function recordRefund(b, input, author) {
+  const line = readLine(input);
+  return write(b.id, author, (fresh) => {
+    if (line.amount > fresh.paid) fail("over_paid", 409, { max: fresh.paid });
+    return { ...line, amount: -line.amount, kind: "refund" };
   });
 }
 
-/** Money given back is stored as a negative payment. */
-export function recordRefund(b, amount, detail) {
-  if (!Number.isInteger(amount) || amount < 1 || amount > b.paid) fail("amount");
-  transaction(() => {
-    recordPayment(b, { amount: -amount, method: "refund", detail });
-    run("UPDATE bookings SET refund_due=MAX(0, refund_due-?) WHERE id=?", amount, b.id);
+/** Cancels one line with an opposite one. Both stay visible. */
+export function correctLine(b, input, author) {
+  const note = text(input.note, 500);
+  if (note.length < 3) fail("reason");
+  return write(b.id, author, (fresh) => {
+    const line = get("SELECT * FROM payments WHERE id=? AND booking_id=?", Number(input.payment) || 0, b.id) || fail("not_found", 404);
+    if (line.corrects || get("SELECT id FROM payments WHERE corrects=?", line.id)) fail("corrected", 409);
+    if (fresh.paid - line.amount < 0) fail("refund_first", 409); // the money was already given back
+    return { amount: -line.amount, kind: line.kind, method: line.method, reference: line.reference, paid_on: line.paid_on, note, corrects: line.id, adjustment: line.amount < 0 ? note : "" };
   });
 }
+
 export const paymentsOf = (id) => all("SELECT * FROM payments WHERE booking_id=? ORDER BY id", id);

@@ -2,44 +2,13 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { env } from "./env.js";
+import { migrate } from "./migrations.js";
 import { seed } from "./seed.js";
 
 mkdirSync(path.join(env.dataDir, "uploads"), { recursive: true });
 export const db = new DatabaseSync(path.join(env.dataDir, "mirava.db"));
-db.exec(`
-PRAGMA foreign_keys = ON;
-PRAGMA busy_timeout = 4000;
-CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS rooms (
-  id INTEGER PRIMARY KEY, kind TEXT NOT NULL, units INTEGER NOT NULL, capacity INTEGER NOT NULL, price INTEGER NOT NULL,
-  bath TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, photos TEXT NOT NULL DEFAULT '[]',
-  active INTEGER NOT NULL DEFAULT 1, sort INTEGER NOT NULL DEFAULT 0, example INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS seasons (id INTEGER PRIMARY KEY, name TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL, percent INTEGER NOT NULL DEFAULT 0, prices TEXT NOT NULL DEFAULT '{}');
-CREATE TABLE IF NOT EXISTS activities (
-  id INTEGER PRIMARY KEY, category TEXT NOT NULL, price INTEGER NOT NULL, unit TEXT NOT NULL, moment TEXT NOT NULL,
-  name TEXT NOT NULL, text TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, sort INTEGER NOT NULL DEFAULT 0, example INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS promos (id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE, percent INTEGER NOT NULL, start TEXT, end TEXT, max_uses INTEGER, min_nights INTEGER, active INTEGER NOT NULL DEFAULT 1);
-CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, date TEXT NOT NULL, time TEXT NOT NULL DEFAULT '', title TEXT NOT NULL, text TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS bookings (
-  id INTEGER PRIMARY KEY, ref TEXT NOT NULL UNIQUE, token TEXT NOT NULL, created TEXT NOT NULL, status TEXT NOT NULL,
-  test INTEGER NOT NULL, source TEXT NOT NULL DEFAULT 'site', lang TEXT NOT NULL, profile TEXT NOT NULL,
-  arrival TEXT NOT NULL, departure TEXT NOT NULL, guests INTEGER NOT NULL, room_id INTEGER NOT NULL REFERENCES rooms(id), units INTEGER NOT NULL,
-  name TEXT NOT NULL, email TEXT NOT NULL, phone TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', lines TEXT NOT NULL,
-  promo TEXT, total INTEGER NOT NULL, due_now INTEGER NOT NULL, paid INTEGER NOT NULL DEFAULT 0,
-  hold_until TEXT, cancelled_at TEXT, refund_due INTEGER NOT NULL DEFAULT 0, staff_note TEXT NOT NULL DEFAULT '');
-CREATE INDEX IF NOT EXISTS bookings_dates ON bookings(room_id, arrival, departure);
-CREATE TABLE IF NOT EXISTS payments (
-  id INTEGER PRIMARY KEY, booking_id INTEGER NOT NULL REFERENCES bookings(id), oid TEXT UNIQUE, created TEXT NOT NULL,
-  amount INTEGER NOT NULL, method TEXT NOT NULL, status TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '');
-CREATE TABLE IF NOT EXISTS feeds (id INTEGER PRIMARY KEY, room_id INTEGER NOT NULL REFERENCES rooms(id), channel TEXT NOT NULL, url TEXT NOT NULL DEFAULT '', units INTEGER NOT NULL DEFAULT 1, token TEXT NOT NULL, last_sync TEXT, last_error TEXT);
-CREATE TABLE IF NOT EXISTS blocks (
-  id INTEGER PRIMARY KEY, room_id INTEGER NOT NULL REFERENCES rooms(id), start TEXT NOT NULL, end TEXT NOT NULL, units INTEGER NOT NULL,
-  reason TEXT NOT NULL DEFAULT '', feed_id INTEGER REFERENCES feeds(id) ON DELETE CASCADE, uid TEXT, echo INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS checkins (id INTEGER PRIMARY KEY, booking_id INTEGER NOT NULL UNIQUE REFERENCES bookings(id), created TEXT NOT NULL, data TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY, created TEXT NOT NULL, subject TEXT NOT NULL, email TEXT NOT NULL, fields TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS outbox (id INTEGER PRIMARY KEY, created TEXT NOT NULL, recipient TEXT NOT NULL, reply_to TEXT, subject TEXT NOT NULL, html TEXT NOT NULL, sent TEXT, tries INTEGER NOT NULL DEFAULT 0, error TEXT);
-CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, page TEXT NOT NULL, lang TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY (day, page, lang));
-`);
+db.exec("PRAGMA busy_timeout = 4000");
+migrate(db, { backupDir: path.join(env.dataDir, "backups") });
 
 const statements = new Map();
 const prepare = (sql) => {
@@ -93,10 +62,12 @@ export function transaction(work) {
 export const now = () => new Date().toISOString();
 
 export const DEFAULT_SETTINGS = {
-  mode: "test", // "test": example data, nothing is charged. "live": real bookings.
+  mode: "test", // "test": example data. "live": real bookings.
   minNights: 4,
   minNightsMoroccan: 2,
-  depositPercent: 30,
+  depositPercent: 30, // what the house may ask for once a request is confirmed
+  paymentMethods: [], // extra ways to be paid, next to cash and bank transfer
+  paymentInfo: { en: "", fr: "", ar: "" }, // how to send the deposit, shown to confirmed guests only
   euroRate: 10.8, // dirhams for one euro, indicative
   policy: [{ days: 14, refund: 100 }, { days: 7, refund: 50 }, { days: 0, refund: 0 }],
   requestHours: 48, // how long a request holds the bed while the house answers

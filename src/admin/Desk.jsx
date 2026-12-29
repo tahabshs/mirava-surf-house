@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { addDays, eachNight, nightsBetween } from "../../shared/stay.js";
-import { Box, Btn, call, Empty, Field, Head, inputClass, mad, nameOf, shortDate, Status, STATUSES, useAdmin, useLoad, useStatusName, useTr } from "./kit.jsx";
+import { Box, Btn, call, Empty, Field, Head, inputClass, mad, nameOf, PaymentStatus, shortDate, Status, STATUSES, useAdmin, useLoad, useStatusName, useTr } from "./kit.jsx";
+import Payments from "./Payments.jsx";
 
 /* ---------- today ---------- */
 
@@ -11,7 +12,7 @@ const CHECKS = {
   company: ["Fill in company name, address and ICE (Settings)", "Remplir société, adresse et ICE (Réglages)"],
   smtp: ["Connect a mail account (SMTP in the .env file)", "Relier un compte e-mail (SMTP dans le fichier .env)"],
   siteUrl: ["Set the public address (SITE_URL in the .env file)", "Indiquer l’adresse publique (SITE_URL dans le fichier .env)"],
-  whatsapp: ["WhatsApp number (Settings)", "Numéro WhatsApp (Réglages)"], payment: ["CMI card payment. Without it, guests send requests that you confirm", "Paiement CMI. Sans lui, les clients envoient des demandes à confirmer"],
+  whatsapp: ["WhatsApp number (Settings)", "Numéro WhatsApp (Réglages)"],
   photos: ["Real photos of the house (Photos)", "Vraies photos de la maison (Photos)"], waves: ["Paid key for the wave forecast", "Clé payante pour la prévision des vagues"],
 };
 
@@ -50,7 +51,6 @@ export function Today() {
   return (
     <>
       <Head title={tr("Today", "Aujourd’hui")}><Btn tone="plain" onClick={() => open("planning")}>{tr("Calendar", "Calendrier")}</Btn><Btn onClick={() => open("bookings", "new")}>{tr("New booking", "Nouvelle réservation")}</Btn></Head>
-      {o.conflicts.length > 0 && <Box className="mb-5 !bg-clay text-white" title={tr("Paid, but the bed was gone. Call the guest and release or capture the payment in your CMI account.", "Payé, mais le lit n’était plus libre. Appelez le client et libérez ou encaissez le paiement dans votre espace CMI.")}><ul>{o.conflicts.map((b) => row(b, mad(b.amount)))}</ul></Box>}
       {!live && (
         <Box className="mb-5 border-2 border-ember" title={tr("Test mode: before opening to real guests", "Mode test : avant d’ouvrir aux vrais clients")}>
           <ul className="grid gap-x-8 gap-y-1.5 md:grid-cols-2">{o.checklist.map((c) => <li key={c.id} className="flex gap-2.5"><span aria-hidden="true" className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-xs font-bold ${c.ok ? "bg-glass text-white" : "border-2 border-ink/40"}`}>{c.ok && "✓"}</span><span>{tr(...CHECKS[c.id])}{!c.required && <span className="text-ink/75"> ({tr("optional", "facultatif")})</span>}<span className="sr-only">: {c.ok ? tr("done", "fait") : tr("to do", "à faire")}</span></span></li>)}</ul>
@@ -59,7 +59,7 @@ export function Today() {
       )}
       <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
         {list(tr("To confirm", "À confirmer"), o.requests, (b) => shortDate(b.arrival, lang))}
-        {list(tr("Arriving today", "Arrivées du jour"), o.arriving, (b) => <span>{b.total > b.paid ? `${tr("due", "reste")} ${mad(b.total - b.paid)}` : tr("paid", "payé")}</span>)}
+        {list(tr("Arriving today", "Arrivées du jour"), o.arriving, (b) => <span>{b.balance ? `${tr("due", "reste")} ${mad(b.balance)}` : tr("paid", "payé")}</span>)}
         {list(tr("Leaving today", "Départs du jour"), o.leaving, () => "")}
         {list(tr("Next arrivals", "Prochaines arrivées"), o.upcoming, (b) => shortDate(b.arrival, lang))}
         {list(tr("Refunds to make", "Remboursements à faire"), o.refunds, (b) => mad(b.refund_due))}
@@ -101,22 +101,19 @@ function NewBooking({ onDone, close }) {
   );
 }
 
-const WORDS = { cash: ["Cash", "Espèces"], card: ["Card", "Carte"], transfer: ["Transfer", "Virement"], cmi: ["CMI card", "Carte CMI"], demo: ["Test", "Test"], paid: ["Received", "Reçu"], started: ["Not finished", "Non terminé"], failed: ["Refused", "Refusé"], refund: ["Refund", "Remboursement"], conflict: ["Bed was gone", "Lit plus libre"] };
-
 function Detail({ id, close, onChange }) {
   const tr = useTr();
   const { lang, say } = useAdmin();
   const [b, , setB] = useLoad("/bookings/" + id);
-  const [amount, setAmount] = useState("");
-  const [method, setMethod] = useState("cash");
   const [note, setNote] = useState("");
-  const word = (w) => (WORDS[w] ? tr(...WORDS[w]) : w);
   useEffect(() => { if (b) setNote(b.staff_note); }, [b?.id]);
   if (!b) return null;
-  const act = (action, body = {}) => call(`/bookings/${b.id}/${action}`, "POST", body).then((x) => { setB(x); setAmount(""); onChange(); say(tr("Saved", "Enregistré"), true); }, say);
-  const active = ["confirmed", "requested", "pending"].includes(b.status);
+  const saved = (x) => { setB(x); onChange(); };
+  const act = (action, body = {}) => call(`/bookings/${b.id}/${action}`, "POST", body).then((x) => { saved(x); say(tr("Saved", "Enregistré"), true); }, say);
+  const active = ["CONFIRMED", "REQUESTED"].includes(b.status);
   const info = [[tr("Arrival", "Arrivée"), shortDate(b.arrival, lang)], [tr("Departure", "Départ"), shortDate(b.departure, lang)], [tr("Guests", "Personnes"), b.guests], [tr("Profile", "Profil"), b.profile === "moroccan" ? tr("Moroccan: check ID", "Marocain : vérifier la pièce") : tr("International", "International")], [tr("Phone", "Téléphone"), <a key="p" className="underline" href={`https://wa.me/${b.phone.replace(/\D/g, "")}`} target="_blank" rel="noreferrer">{b.phone}</a>], ["E-mail", b.email && <a key="e" className="underline" href={"mailto:" + b.email}>{b.email}</a>], [tr("Language", "Langue"), b.lang.toUpperCase()], [tr("Guest’s message", "Message du client"), b.notes]].filter(([, v]) => v);
   const cancel = () => {
+    if (!b.paid) { if (window.confirm(tr("Cancel this booking? Its place becomes free again.", "Annuler cette réservation ? Sa place redevient libre."))) act("cancel"); return; }
     const back = window.prompt(tr("Amount to refund, in MAD (up to what was paid)", "Montant à rembourser, en MAD (au plus ce qui a été payé)"), String(b.paid));
     if (back === null) return;
     if (!/^\d+$/.test(back.trim()) || Number(back) > b.paid) { say({ code: "amount" }); return; }
@@ -128,22 +125,16 @@ function Detail({ id, close, onChange }) {
       <div className="mt-5 grid gap-8 lg:grid-cols-3">
         <dl className="space-y-1.5">{info.map(([k, v]) => <div key={k} className="grid grid-cols-[8rem_1fr] gap-2"><dt className="text-ink/75">{k}</dt><dd className="break-words font-semibold">{v}</dd></div>)}</dl>
         <div><ul className="space-y-1">{b.lines.map((l, i) => <li key={i} className="flex justify-between gap-4"><span>{l.type === "promo" ? l.code : nameOf(l.name, lang)}{l.days && <span className="block text-sm text-ink/75">{l.qty} × {l.days.map((d) => shortDate(d, lang)).join(", ")}</span>}</span><span className="whitespace-nowrap">{mad(l.amount)}</span></li>)}</ul>
-          <p className="mt-3 flex justify-between border-t border-ink/20 pt-2 font-bold"><span>Total</span>{mad(b.total)}</p><p className="flex justify-between"><span>{tr("Paid", "Payé")}</span>{mad(b.paid)}</p><p className="flex justify-between font-bold"><span>{tr("Left to pay", "Reste à payer")}</span>{mad(active ? Math.max(0, b.total - b.paid) : 0)}</p>
+          <p className="mt-3 flex justify-between border-t border-ink/20 pt-2 font-bold"><span>Total</span>{mad(b.total)}</p><p className="flex justify-between"><span>{tr("Received", "Reçu")}</span>{mad(b.paid)}</p><p className="flex justify-between font-bold"><span>{tr("Left to pay", "Reste à payer")}</span>{mad(b.balance)}</p>
+          {b.status === "CONFIRMED" && b.deposit > b.paid && <p className="flex justify-between"><span>{tr("Deposit to ask for", "Acompte à demander")}</span>{mad(b.deposit - b.paid)}</p>}
           {b.refund_due > 0 && <p className="mt-2 flex justify-between font-bold text-clay"><span>{tr("Refund to make", "Remboursement à faire")}</span>{mad(b.refund_due)}</p>}</div>
         <div className="space-y-4">
-          {b.status === "requested" && <Btn onClick={() => act("confirm")}>{tr("Confirm this request", "Confirmer la demande")}</Btn>}
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="w-28"><label htmlFor="am" className="text-sm font-semibold">MAD</label><input id="am" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} className={inputClass} /></div>
-            <select aria-label={tr("Method", "Mode")} value={method} onChange={(e) => setMethod(e.target.value)} className={inputClass + " !w-32"}>{[["cash", tr("Cash", "Espèces")], ["card", tr("Card", "Carte")], ["transfer", tr("Transfer", "Virement")]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-            <Btn tone="plain" disabled={!amount} onClick={() => act("payment", { amount: Number(amount), method })}>{tr("Record payment", "Noter le paiement")}</Btn>
-            {b.paid > 0 && <Btn tone="plain" disabled={!amount} onClick={() => act("refund", { amount: Number(amount) })}>{tr("Record refund", "Noter le remboursement")}</Btn>}
-          </div>
-          <p className="text-xs text-ink/75">{tr("Card refunds are made in your CMI account, then recorded here.", "Les remboursements carte se font dans votre espace CMI, puis se notent ici.")}</p>
+          {b.status === "REQUESTED" && <Btn onClick={() => act("confirm")}>{tr("Confirm this request", "Confirmer la demande")}</Btn>}
           <div><label htmlFor="sn" className="text-sm font-semibold">{tr("Private note", "Note interne")}</label><textarea id="sn" rows="2" value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => note !== b.staff_note && act("note", { note })} className={inputClass} /></div>
           {active && <Btn tone="danger" onClick={cancel}>{tr("Cancel the booking", "Annuler la réservation")}</Btn>}
         </div>
       </div>
-      {b.payments.length > 0 && <div className="mt-6 overflow-x-auto"><table className="w-full text-sm"><tbody>{b.payments.map((p) => <tr key={p.id} className="border-t border-ink/15"><td className="py-1.5">{p.created.slice(0, 16).replace("T", " ")}</td><td>{word(p.method)}</td><td>{word(p.status)}</td><td>{p.detail}</td><td className="text-end font-semibold">{mad(p.amount)}</td></tr>)}</tbody></table></div>}
+      <Payments booking={b} onSaved={saved} />
       <h3 className="mb-2 mt-6 font-bold">{tr("Check-in form (for the overnight stay declaration)", "Fiche d’arrivée (pour la télédéclaration des nuitées)")}</h3>
       {b.checkin ? <div className="overflow-x-auto"><table className="w-full whitespace-nowrap text-sm"><thead><tr className="text-start">{[tr("Name", "Nom"), tr("Born", "Né(e) le"), tr("Nationality", "Nationalité"), "Document", "N°", tr("Residence", "Résidence"), tr("From", "Provenance"), tr("To", "Destination"), tr("Entry stamp", "Tampon")].map((h) => <th key={h} className="pe-4 text-start">{h}</th>)}</tr></thead><tbody>{b.checkin.data.map((g, i) => <tr key={i} className="border-t border-ink/15">{["name", "birth", "nationality", "documentType", "documentNumber", "residence", "from", "to", "entry"].map((k) => <td key={k} className="py-1.5 pe-4">{g[k]}</td>)}</tr>)}</tbody></table></div> : <p className="text-ink/75">{tr("Not filled in yet.", "Pas encore remplie.")}</p>}
     </Box>
@@ -167,7 +158,7 @@ export function Bookings({ focus }) {
       <div className="mb-4 flex flex-wrap gap-2"><input type="search" aria-label={tr("Search", "Rechercher")} placeholder={tr("Name, reference, e-mail, phone", "Nom, référence, e-mail, téléphone")} value={q} onChange={(e) => setQ(e.target.value)} className={inputClass + " !w-80 max-w-full"} />
         <select aria-label={tr("Status", "Statut")} value={status} onChange={(e) => setStatus(e.target.value)} className={inputClass + " !w-52"}><option value="">{tr("All", "Toutes")}</option>{STATUSES.map((s) => <option key={s} value={s}>{name(s)}</option>)}</select></div>
       {list?.length ? <div className="overflow-x-auto rounded bg-white"><table className="w-full min-w-[760px] text-[15px]"><tbody>{list.map((b) => (
-        <tr key={b.id} className="border-t border-ink/10 first:border-0 hover:bg-sun/25"><td className="py-3 ps-5"><button type="button" className="text-start font-semibold underline" onClick={() => { setOpen(b.id); window.scrollTo(0, 0); }}>{b.name}</button><span className="block font-mono text-xs">{b.ref}</span></td><td className="whitespace-nowrap px-3">{shortDate(b.arrival, lang)} – {shortDate(b.departure, lang)}</td><td className="px-3">{room[b.room_id]} × {b.units}</td><td className="px-3"><Status value={b.status} /></td><td className="whitespace-nowrap pe-5 text-end">{mad(b.total)}<span className="block text-xs">{tr("paid", "payé")} {mad(b.paid)}</span></td></tr>
+        <tr key={b.id} className="border-t border-ink/10 first:border-0 hover:bg-sun/25"><td className="py-3 ps-5"><button type="button" className="text-start font-semibold underline" onClick={() => { setOpen(b.id); window.scrollTo(0, 0); }}>{b.name}</button><span className="block font-mono text-xs">{b.ref}</span></td><td className="whitespace-nowrap px-3">{shortDate(b.arrival, lang)} – {shortDate(b.departure, lang)}</td><td className="px-3">{room[b.room_id]} × {b.units}</td><td className="px-3"><Status value={b.status} /></td><td className="whitespace-nowrap pe-5 text-end">{mad(b.total)}<span className="mt-1 block"><PaymentStatus value={b.payment_status} /></span></td></tr>
       ))}</tbody></table></div> : list && <Empty>{tr("No booking matches.", "Aucune réservation ne correspond.")}</Empty>}
     </>
   );
@@ -208,7 +199,7 @@ export function Planning() {
               <div className="grid items-center text-center text-xs" style={{ gridTemplateColumns: `9rem repeat(${days.length},1fr)` }}><strong className="text-start text-sm">{nameOf(r.name, lang)}</strong>{r.free.map((n, i) => <span key={i} className={`mx-px rounded py-1 ${n === 0 ? "bg-clay text-white" : n < r.units ? "bg-sun/60" : "bg-foam"}`}>{n}</span>)}</div>
               <div className="ms-36 mt-1 space-y-1">{rows.map((row, i) => <div key={i} className="relative h-7">{row.map((it, j) => {
                 const [a, z] = [at(it.start), at(it.end)];
-                return <button key={j} type="button" title={`${it.name}, ${it.start} – ${it.end}`} onClick={() => (it.booking ? open("bookings", it.id) : !it.feed_id && window.confirm(tr("Reopen these dates?", "Rouvrir ces dates ?")) && call("/blocks/" + it.id, "DELETE").then(reload, say))} style={{ left: `${(a / days.length) * 100}%`, width: `calc(${((z - a) / days.length) * 100}% - 2px)` }} className={`absolute h-7 truncate rounded px-2 text-start text-xs font-semibold ${!it.booking ? "bg-ink/20" : it.status === "confirmed" ? "bg-glass text-white" : "bg-sun"}`}>{it.name}</button>;
+                return <button key={j} type="button" title={`${it.name}, ${it.start} – ${it.end}`} onClick={() => (it.booking ? open("bookings", it.id) : !it.feed_id && window.confirm(tr("Reopen these dates?", "Rouvrir ces dates ?")) && call("/blocks/" + it.id, "DELETE").then(reload, say))} style={{ left: `${(a / days.length) * 100}%`, width: `calc(${((z - a) / days.length) * 100}% - 2px)` }} className={`absolute h-7 truncate rounded px-2 text-start text-xs font-semibold ${!it.booking ? "bg-ink/20" : it.status === "CONFIRMED" ? "bg-glass text-white" : "bg-sun"}`}>{it.name}</button>;
               })}</div>)}</div>
             </div>
           );

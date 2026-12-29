@@ -12,7 +12,6 @@ import BoardSvg from "../components/BoardSvg.jsx";
 import { Button } from "../components/ui.jsx";
 import { forgetPlan, loadPlan, nightsOf, reader, savePlan, toRequest } from "./plan.js";
 import { BedStep, DatesStep, DaysStep, YouStep } from "./steps.jsx";
-import { goToBank } from "./bank.js";
 import Ticket from "./Ticket.jsx";
 
 /** Progress: a board riding one long wave from "Dates" to "You". */
@@ -136,11 +135,9 @@ function Flow({ copy: all }) {
     setSending(true);
     setProblem("");
     try {
-      const { ref, key, next } = await api("/bookings", { body: { ...toRequest(plan), name: plan.name, email: plan.email, phone: plan.phone, notes: plan.notes, terms, lang, expected: quote.total, website: form.current.elements.website.value } });
+      const { ref, key } = await api("/bookings", { body: { ...toRequest(plan), name: plan.name, email: plan.email, phone: plan.phone, notes: plan.notes, terms, lang, expected: quote.total, website: form.current.elements.website.value } });
       forgetPlan();
-      const page = `${pathTo(lang, "booking")}?ref=${ref}&key=${key}`;
-      if (next.type === "cmi") { history.replaceState(null, "", page); goToBank(next); } // "back" from the bank returns to the booking
-      else navigate(page, { replace: true });
+      navigate(`${pathTo(lang, "booking")}?ref=${ref}&key=${key}`, { replace: true });
     } catch (error) {
       setSending(false);
       if (copy.errors[error.code] && ["name", "email", "phone", "terms"].includes(error.code)) setErrors({ [error.code]: copy.errors[error.code] });
@@ -152,13 +149,10 @@ function Flow({ copy: all }) {
   const next = (e) => { e.preventDefault(); if (step < 3) { if (step < reach) go(step + 1); } else if (!sending && quote) submit(); };
 
   const waiting = step === 3 ? !quote || sending : step >= reach;
-  const lastLabel = { cmi: quote && fill(copy.you.submitPay, { x: formatMoney(quote.dueNow, lang) }), request: copy.you.submitRequest, demo: copy.you.submitTest }[site.payment];
   const empty = datesReady && !Object.values(plan.days).some((d) => Object.keys(d).length);
   const props = { plan, set, read, copy };
   const ticket = (
-    <Ticket arrival={plan.arrival} departure={plan.departure} guests={plan.guests} lines={roomReady ? quote?.lines : []} total={roomReady ? quote?.total : undefined} copy={copy}>
-      {step === 3 && quote && site.payment !== "request" && <div className="mt-3 flex justify-between gap-4 font-semibold text-sun"><span>{copy.sum.now}</span><bdi>{formatMoney(quote.dueNow, lang)}</bdi></div>}
-    </Ticket>
+    <Ticket arrival={plan.arrival} departure={plan.departure} guests={plan.guests} lines={roomReady ? quote?.lines : []} total={roomReady ? quote?.total : undefined} copy={copy} />
   );
   return (
     <form ref={form} onSubmit={next} noValidate>
@@ -188,7 +182,7 @@ function Flow({ copy: all }) {
             ) : null}
           </div>
           <Button as="button" type="submit" disabled={waiting} className="!px-6 !py-3.5 disabled:opacity-45">
-            {step === 3 ? lastLabel || copy.next : step === 2 && empty ? <><span className="sm:hidden">{copy.next}</span><span className="max-sm:hidden">{copy.days.skip}</span></> : copy.next}<ArrowRight size={18} className="shrink-0 rtl:rotate-180" />
+            {step === 3 ? copy.you.submitRequest : step === 2 && empty ? <><span className="sm:hidden">{copy.next}</span><span className="max-sm:hidden">{copy.days.skip}</span></> : copy.next}<ArrowRight size={18} className="shrink-0 rtl:rotate-180" />
           </Button>
         </div>
       </div>
