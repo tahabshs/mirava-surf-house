@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Btn, inputClass } from "./kit.jsx";
-import { explain } from "./errors.js";
+import { explain } from "./errors.jsx";
 
 /** Screens shown before the back office opens. They stand alone: no session exists yet. */
 function Card({ title, intro, children, onSubmit }) {

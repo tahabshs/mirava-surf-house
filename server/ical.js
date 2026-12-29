@@ -94,8 +94,12 @@ function reviewEcho(room, block, today) {
   else if (Date.now() - Date.parse(block.uncovered_since) > DAY_OLD) run("UPDATE blocks SET echo=0, uncovered_since=NULL WHERE id=?", block.id);
 }
 
-export async function syncFeeds(only) {
-  for (const feed of all("SELECT * FROM feeds WHERE url<>''").filter((f) => !only || f.id === only)) {
+let running = null;
+/** Two readings at once would only repeat each other: the second one waits for the first. */
+export const syncFeeds = () => (running ||= readAll().finally(() => { running = null; }));
+async function readAll() {
+  for (const feed of all("SELECT * FROM feeds WHERE url<>''")) {
+    run("UPDATE feeds SET last_try=? WHERE id=?", now(), feed.id);
     try {
       applyFeed(feed, parseCalendar(await readOutside(feed.url)));
     } catch (error) {
@@ -105,3 +109,8 @@ export async function syncFeeds(only) {
     }
   }
 }
+
+const LATE = 36e5; // four readings missed
+/** Calendars nobody should count on now: never read, or not for an hour. Their last known dates stay closed. */
+export const lateFeeds = (roomId = 0) => all(`SELECT f.id, f.channel, f.last_sync, f.last_error, r.name room FROM feeds f JOIN rooms r ON r.id=f.room_id
+  WHERE f.url<>'' AND (?=0 OR f.room_id=?) AND ((f.last_sync IS NULL AND f.last_error IS NOT NULL) OR f.last_sync<?) ORDER BY f.id`, roomId, roomId, new Date(Date.now() - LATE).toISOString());

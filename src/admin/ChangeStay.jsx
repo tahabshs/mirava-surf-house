@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { eachNight } from "../../shared/stay.js";
-import { explain } from "./errors.js";
+import { explain } from "./errors.jsx";
 import { Btn, call, Field, inputClass, mad, nameOf, shortDate, useAdmin, useCan, useLoad, useTr } from "./kit.jsx";
 
 /** One line per activity and day on screen; one line per activity and quantity for the server. */

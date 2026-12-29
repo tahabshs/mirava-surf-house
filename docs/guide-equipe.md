@@ -35,7 +35,8 @@ Les menus que votre compte ne permet pas n’apparaissent pas.
 - **Reste à encaisser** : ce que les clients doivent encore. Ceux déjà partis viennent en premier.
 - **Remboursements à faire** : montants dus aux clients qui ont annulé.
 - **Chiffres du mois** (propriétaire et administrateur) : l’argent reçu et la valeur des séjours sont deux chiffres différents. Ne les additionnez pas.
-- **Vérifiez ces dates** : cet encadré n’apparaît qu’en cas de problème, par exemple plus de places prises que disponibles, ou un séjour Airbnb qu’aucune réservation n’explique. Traitez-le en premier.
+- **Vérifiez ces dates** : cet encadré n’apparaît qu’en cas de problème, par exemple plus de places prises que disponibles, ou un séjour Airbnb qu’aucune réservation n’explique. Traitez-le en premier. Il signale aussi un calendrier Airbnb ou Booking que le site n’arrive plus à lire : vérifiez sur la plateforme avant de confirmer une demande.
+- **E-mails** : cet encadré apparaît quand un message n’est pas parti. Il donne le nom et le téléphone du client. Appelez-le, puis cliquez sur « C’est réglé », ou cliquez sur « Réessayer ».
 
 ## Réservations
 - **Trouver une réservation** : cherchez un nom, une référence, un e-mail ou un numéro de téléphone. Filtrez par statut, paiement, chambre ou dates. Cliquez sur le titre d’une colonne pour trier.
@@ -99,7 +100,8 @@ Une réservation déjà faite garde son prix.
 - **Soirées rooftop** : ajoutez date, heure, titre et musiciens. Les soirées passées disparaissent seules.
 - **Textes** : choisissez une page ou cherchez une phrase, corrigez-la en français, anglais et arabe, puis « Enregistrer ». Videz le champ pour retrouver l’original. Ne modifiez pas les mots entre {accolades}.
 - **Photos** : « Remplacer ». Les photos de téléphone sont réduites automatiquement. La mention « image d’ambiance » disparaît quand vous mettez votre photo.
-- **Messages** : tout ce qui arrive par les formulaires, même si l’e-mail ne part pas.
+- **Messages** : tout ce qui arrive par les formulaires, même si l’e-mail ne part pas. L’administration y voit aussi les e-mails écrits par le site. « Accepté par le serveur d’e-mail » veut dire que le message est parti, pas que le client l’a lu.
+- **Rappel avant l’arrivée** : le site écrit au client trois jours avant (« Réglages » pour changer ce nombre ; 0 = pas de rappel).
 
 ## Airbnb et Booking.com
 1. Dans « Airbnb, Booking », cliquez sur « Ajouter » et choisissez la chambre.

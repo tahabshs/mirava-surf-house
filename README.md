@@ -26,7 +26,7 @@ Copy `.env.example` to `.env`; each line is explained there. Never commit `.env`
 | `DATA_KEY` | a key is made in `DATA_DIR/data.key`. It encrypts identity details: keep a copy away from the backups |
 | `SITE_URL` | required to go live |
 | `SMTP_*` | nothing is e-mailed; messages and bookings still reach the back office. Required to go live |
-| `WAVE_API_KEY` | the free Open-Meteo service, which is for non-commercial use only |
+| `WAVE_API_KEY` | test mode uses the free Open-Meteo service (non-commercial use only); once the site is live, the forecast is hidden |
 
 Everything else (rooms, prices, texts, photos, hours, rules, company details) is changed in the back office.
 
@@ -82,7 +82,19 @@ Each version of the site brings its database up to date when it starts (`server/
 checked copy in `DATA_DIR/backups/before-v….db`. A step that fails leaves the data as it was and the site does not start.
 To go back: stop the site, put the older version of the code back, and replace `DATA_DIR/mirava.db` with that copy.
 
+## E-mails
+Messages wait in the database (`outbox`) and are sent within 30 seconds by `server/mail.js`.
+- **Written by the site:** request received, confirmed, declined, changed, cancelled, and a reminder before arrival (Settings, 3 days by default, 0 = none). The house gets new requests, guest cancellations and form messages.
+- **The mail server is down, or the password is wrong:** nothing is lost. The site tries again after 30 seconds, then less often, every 15 minutes at most.
+- **One message is refused for now:** new tries after 1, 5, 15 and 60 minutes, then 3, 6 and 12 hours.
+- **After two days, or at once if the address does not exist:** the dashboard shows the message with the guest's name and phone, so that somebody can call.
+- **"Accepted by the mail server" does not mean delivered.** The site cannot see bounces: they arrive in the mailbox of `SMTP_FROM`.
+- **Duplicates:** a sent message is never sent again. If the connection drops at the very end of a sending, nobody knows whether it counted: the message leaves again with the same Message-ID, which most mail services show once.
+
+Copies are deleted after 90 days.
+
 ## Waves (Open-Meteo)
+Open-Meteo's free service is for non-commercial use. In test mode the site uses it; in live mode without a key, the forecast and its section disappear and everything else works.
 1. Subscribe at https://open-meteo.com/en/pricing (the plan must include the Marine API).
 2. Put the key in `.env` as `WAVE_API_KEY` and restart. It stays on the server.
 
@@ -94,6 +106,8 @@ private networks, also through a redirect. Hostelworld needs a channel manager.
 A platform often sends our own bookings back to us. An event that arrives on nights already full is treated as such a copy: its nights stay
 closed here, but it is not passed on to other platforms. It could also be a real sale, so the team is asked to look before confirming a
 request on those nights. If nothing here explains the event for a day, it becomes a normal outside stay.
+These links carry closed dates only: no guest names, prices, payments or messages. This is not a channel manager.
+When a calendar cannot be read, its last known dates stay closed. After an hour, the dashboard and the requests for that room show a warning.
 
 ## Where things are
 - `src/sections/`, `src/gl/`: the home page and its 3D. `src/pages/`: the other pages. `src/booking/`: booking and the guest's own page. `src/admin/`: back office.

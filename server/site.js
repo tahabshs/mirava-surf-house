@@ -1,12 +1,16 @@
 // What the public page needs to know, and the HTML it arrives in.
 import { all, get, settings } from "./db.js";
+import { env } from "./env.js";
 import { todayInMorocco } from "../shared/stay.js";
 import { HIDDEN, LANGS, PAGES, pageTitle, parsePath, pathTo } from "../shared/pages.js";
+
+/** Open-Meteo's free service is for non-commercial use: a site open to real guests needs a paid key. */
+export const wavesAllowed = () => settings().mode !== "live" || Boolean(env.waveKey);
 
 export function publicSite() {
   const s = settings();
   return {
-    mode: s.mode,
+    mode: s.mode, waves: wavesAllowed(),
     rooms: all("SELECT id, kind, units, capacity, price, bath, name, text, photos, facilities FROM rooms WHERE active=1 ORDER BY sort, id"),
     activities: all("SELECT id, category, price, unit, moment, name, text FROM activities WHERE active=1 ORDER BY sort, id"),
     events: all("SELECT id, date, time, title, text FROM events WHERE date>=? ORDER BY date, time LIMIT 40", todayInMorocco()),

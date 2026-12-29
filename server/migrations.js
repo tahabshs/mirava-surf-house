@@ -202,8 +202,26 @@ function dailyWork(db) {
   }
 }
 
+/** 6. Mail that is tried for two days, never twice, and reported when it fails. When each calendar was last tried. */
+const MAIL_AND_CALENDARS = `
+ALTER TABLE outbox ADD COLUMN booking_id INTEGER REFERENCES bookings(id) ON DELETE SET NULL;
+ALTER TABLE outbox ADD COLUMN kind TEXT NOT NULL DEFAULT '';
+ALTER TABLE outbox ADD COLUMN once TEXT; -- a message with this name is written only once
+ALTER TABLE outbox ADD COLUMN message_id TEXT NOT NULL DEFAULT ''; -- the same for every try
+ALTER TABLE outbox ADD COLUMN next_try TEXT NOT NULL DEFAULT '';
+ALTER TABLE outbox ADD COLUMN expires TEXT NOT NULL DEFAULT '';
+ALTER TABLE outbox ADD COLUMN gave_up TEXT;
+ALTER TABLE outbox ADD COLUMN aside INTEGER NOT NULL DEFAULT 0; -- the team has dealt with it
+UPDATE outbox SET message_id = '<' || lower(hex(randomblob(12))) || '@mirava>', expires = strftime('%Y-%m-%dT%H:%M:%fZ', created, '+2 days');
+UPDATE outbox SET gave_up = expires, aside = 1 WHERE sent IS NULL AND expires <= ${SQL_NOW}; -- too old already before this step
+CREATE UNIQUE INDEX outbox_once ON outbox(once) WHERE once IS NOT NULL;
+CREATE INDEX outbox_waiting ON outbox(next_try) WHERE sent IS NULL AND gave_up IS NULL;
+CREATE INDEX outbox_booking ON outbox(booking_id);
+ALTER TABLE feeds ADD COLUMN last_try TEXT;
+`;
+
 /** Each step is a text of SQL, or a function when the data itself has to be rewritten. */
-export const MIGRATIONS = [FIRST_TABLES, MANUAL_PAYMENTS, SAFE_BOOKINGS, accounts, dailyWork];
+export const MIGRATIONS = [FIRST_TABLES, MANUAL_PAYMENTS, SAFE_BOOKINGS, accounts, dailyWork, MAIL_AND_CALENDARS];
 
 const versionOf = (db) => db.prepare("PRAGMA user_version").get().user_version;
 

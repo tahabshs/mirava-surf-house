@@ -103,7 +103,7 @@ Your database holds one test booking, so nothing real is at risk today.
 - Every figure on the dashboard is checked against the database in a test.
 - Every destructive action asks for confirmation in the page, not in a browser prompt.
 
-## Phase 6: e-mail and calendars
+## Phase 6: e-mail and calendars (done)
 
 1. Longer spacing between tries, over two days, with an alert on the dashboard (E1). No duplicate messages.
 2. New messages: rejection, change, arrival reminder.

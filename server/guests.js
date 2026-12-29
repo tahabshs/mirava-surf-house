@@ -76,7 +76,7 @@ export function eraseGuest(id, author) {
     for (const b of bookings) {
       update("bookings", b.id, { ...blank, notes: "", staff_note: "", close_reason: "", token: randomBytes(18).toString("base64url") });
       run("DELETE FROM checkins WHERE booking_id=?", b.id);
-      run("DELETE FROM outbox WHERE instr(html, ?)>0 OR instr(subject, ?)>0", b.ref, b.ref);
+      run("DELETE FROM outbox WHERE booking_id=? OR instr(html, ?)>0 OR instr(subject, ?)>0", b.id, b.ref, b.ref);
     }
     for (const email of new Set([g.email, ...bookings.map((b) => b.email)].filter(Boolean))) {
       run("DELETE FROM messages WHERE email=? COLLATE NOCASE", email);
@@ -91,6 +91,7 @@ export function purgeGuests() {
   const years = settings().guestYears;
   if (!years) return;
   const limit = addDays(todayInMorocco(), -Math.round(years * 365.25));
+  run("DELETE FROM messages WHERE created<?", limit);
   for (const g of all("SELECT g.id FROM guests g JOIN bookings b ON b.guest_id=g.id WHERE g.name<>'Client effacé' GROUP BY g.id HAVING MAX(b.departure)<?", limit)) {
     try { eraseGuest(g.id, "Mirava"); } catch (error) { if (!error.code) throw error; } // a refund still to make keeps the person
   }

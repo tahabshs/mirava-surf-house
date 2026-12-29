@@ -16,8 +16,8 @@ function breakingEdge(x) {
   return `polygon(${pts.join(",")}, 100% 100%, 100% 0%)`;
 }
 
-/** Same wave, twice: empty, then ridden. Scrolling breaks it. */
-export default function Wave() {
+/** Same wave, twice: empty, then ridden. Scrolling breaks it. `rises`: comes up over the end of the dive, when no forecast stands between them. */
+export default function Wave({ rises }) {
   const { t } = useT();
   const s = t.surf;
   const immersive = useImmersive();
@@ -39,7 +39,8 @@ export default function Wave() {
   });
 
   return (
-    <section id="surf" className="section bg-ink">
+    <section id="surf" className={`section bg-ink ${rises && immersive ? "-mt-[45vh]" : ""}`}>
+      {rises && <svg aria-hidden="true" viewBox="0 0 1440 120" preserveAspectRatio="none" className="absolute inset-x-0 bottom-full -mb-px h-[7vw] max-h-32 w-full fill-ink"><path d="M0 120V74C180 18 330 4 520 34s300 74 520 58 300-62 400-70v98z" /></svg>}
       {immersive ? (
         <div ref={ref} className="relative h-[270vh]">
           <h2 className="sr-only">{s.h.join(" ")}</h2>

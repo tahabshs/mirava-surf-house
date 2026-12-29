@@ -57,8 +57,8 @@ export default function App() {
       {immersive && <Stage videoRef={video} onFail={onFail} />}
       <main>
         <Dive ready={ready} surf={surf} videoRef={video} />
-        <SurfReport surf={surf} />
-        <Wave />
+        {surf.status !== "off" && <SurfReport surf={surf} />}
+        <Wave rises={surf.status === "off"} />
         <Boards />
         <Stay />
         <Experiences />

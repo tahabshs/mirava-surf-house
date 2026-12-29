@@ -21,7 +21,7 @@ const prepare = (sql) => {
   if (!statements.has(sql)) statements.set(sql, db.prepare(sql));
   return statements.get(sql);
 };
-const JSON_COLUMNS = new Set(["name", "text", "title", "photos", "prices", "lines", "data", "fields", "facilities", "places"]);
+const JSON_COLUMNS = new Set(["name", "text", "title", "photos", "prices", "lines", "data", "fields", "facilities", "places", "room"]);
 /** Rows come back as plain objects, with JSON columns already parsed. Guest names are plain text. */
 const parse = (row) => {
   if (!row) return row;
@@ -78,6 +78,7 @@ export const DEFAULT_SETTINGS = {
   policy: [{ days: 14, refund: 100 }, { days: 7, refund: 50 }, { days: 0, refund: 0 }],
   requestHours: 48, // how long a request holds the bed while the house answers
   idRetentionDays: 365,
+  reminderDays: 3, // days before arrival when guests are reminded. 0: no reminder
   guestYears: 0, // years after which contact details are erased. 0: kept until someone erases them
   email: "",
   whatsapp: "",

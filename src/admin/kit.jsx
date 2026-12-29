@@ -12,6 +12,7 @@ export const useTr = () => { const { lang } = useAdmin(); return useCallback((en
 export const call = (path, method, body) => api("/admin" + path, { method, body });
 export const mad = (n) => `${(n || 0).toLocaleString("fr-FR")} MAD`;
 export const shortDate = (d, lang) => new Date(d.slice(0, 10) + "T00:00:00Z").toLocaleDateString(lang === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+export const dateTime = (iso, lang) => new Date(iso).toLocaleString(lang === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 export const nameOf = (v, lang) => v?.[lang] || v?.fr || v?.en || "";
 
 /** Loads one address and keeps it: [data, reload, setData]. A slow answer never replaces a newer one. */

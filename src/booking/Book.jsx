@@ -61,7 +61,8 @@ function Flow({ copy: all }) {
   const [details, setDetails] = useState(false);
   const heading = useRef(null);
   const form = useRef(null);
-  const waves = useSurfReport().report?.days;
+  const surf = useSurfReport();
+  const waves = surf.report?.days;
   const set = useCallback((x) => { setPlan((p) => ({ ...p, ...x })); setErrors({}); setProblem(""); }, []);
   useEffect(() => savePlan(plan), [plan]);
 
@@ -161,7 +162,7 @@ function Flow({ copy: all }) {
       <div className="gutter grid gap-12 pb-16 pt-12 lg:grid-cols-[minmax(0,1fr)_330px] lg:gap-16 md:pt-16">
         <div key={step} className="step-in min-w-0">
           <h2 ref={heading} tabIndex={-1} className="display h-lg max-w-[14em] outline-none">{[copy.dates.h, copy.bed.h, copy.days.h, copy.you.h][step]}</h2>
-          <div className="mb-10 mt-4 max-w-xl text-lg">{[copy.dates.p, "", copy.days.p, ""][step]}</div>
+          <div className="mb-10 mt-4 max-w-xl text-lg">{[["off", "error"].includes(surf.status) ? copy.dates.calm : copy.dates.p, "", copy.days.p, ""][step]}</div>
           {step === 0 && <DatesStep {...props} table={table} retry={loadTable} waves={waves} />}
           {step === 1 && datesReady && <BedStep {...props} />}
           {step === 2 && roomReady && <DaysStep {...props} waves={waves} common={all.common} />}

@@ -4,7 +4,7 @@ import { all, get, insert, now, run, settings, transaction } from "./db.js";
 import { logEvent } from "./history.js";
 import { linkGuest } from "./guests.js";
 import { disguise, seal } from "./vault.js";
-import { mailBooking, mailStatus } from "./mail.js";
+import { mailBooking, mailReady } from "./mail.js";
 import { addDays, eachNight, isDate, MAX_GUESTS, MAX_NIGHTS, nightPrice, nightsBetween, refundPercent, todayInMorocco, unitsNeeded } from "../shared/stay.js";
 
 /** An error the page can explain to the guest. */
@@ -193,7 +193,9 @@ export function createManual(input, author) {
     });
     logEvent(id, "created", author, { total: q.total });
     linkGuest(byId(id));
-    return byId(id);
+    const b = byId(id);
+    if (b.email && b.arrival >= todayInMorocco()) mailBooking("confirmed", b);
+    return b;
   });
 }
 
@@ -219,7 +221,7 @@ export function guestView(b) {
     nights: nightsBetween(b.arrival, b.departure), guests: b.guests, units: b.units, roomId: b.room_id, name: b.name, email: b.email, lines: b.lines,
     total: b.total, paid: b.paid, balance: b.balance, refundDue: b.refund_due, holdUntil: b.hold_until, depositDue, depositInfo: depositDue ? settings().paymentInfo[b.lang] || "" : "",
     refund: refundFor(b), canCancel: ["REQUESTED", "CONFIRMED"].includes(b.status) && live && b.arrival > todayInMorocco(),
-    emailed: Boolean(b.email) && mailStatus().configured,
+    emailed: Boolean(b.email) && mailReady(),
     checkedIn: Boolean(get("SELECT id FROM checkins WHERE booking_id=?", b.id)),
   };
 }

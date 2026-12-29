@@ -197,7 +197,7 @@ test("erasing a person keeps the accounts and nothing else", async () => {
   const erase = (as = owner) => web.post(`/api/admin/guests/${id}/erase`, {}, as);
   const answer = async () => { const r = await erase(); return [r.status, (await r.json()).error]; };
   assert.deepEqual(await answer(), [409, "guest_expected"]);
-  saveCheckin(b, [{ name: who.name, birth: "1990-01-01", nationality: "MA", documentNumber: "X1" }]);
+  saveCheckin(b, [{ name: who.name, birth: "1990-01-01", nationality: "MA", documentNumber: "passport no. 1" }]);
   recordPayment(checkIn(b, me), { amount: 300, method: "cash" }, me);
   checkOut(b, me);
   insert("messages", { created: new Date().toISOString(), subject: "Hi", email: who.email, fields: { Name: who.name } });
@@ -205,7 +205,7 @@ test("erasing a person keeps the accounts and nothing else", async () => {
   assert.equal((await erase(staff)).status, 403);
   assert.equal((await erase()).status, 200);
   const everything = JSON.stringify(["bookings", "guests", "checkins", "messages", "outbox", "activity", "booking_events", "payments"].map((t) => all(`SELECT * FROM ${t}`)));
-  for (const secret of [who.name, who.email, who.phone, who.notes, "X1"]) assert.ok(!everything.includes(secret), secret);
+  for (const secret of [who.name, who.email, who.phone, who.notes, "passport no. 1"]) assert.ok(!everything.includes(secret), secret);
   assert.deepEqual([byId(b.id).total, byId(b.id).paid, byId(b.id).name], [360, 300, "Client effacé"]);
   assert.equal((await web.get(`/api/bookings/${b.ref}?key=${b.token}`)).status, 404); // the guest's private link is dead too
 

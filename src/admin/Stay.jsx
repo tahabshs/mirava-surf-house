@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import ChangeStay from "./ChangeStay.jsx";
+import { LateCalendar } from "./errors.jsx";
 import Payments from "./Payments.jsx";
 import { Box, Btn, call, Field, inputClass, mad, nameOf, shortDate, Status, useAdmin, useCan, useLoad, usePlaceName, useStatusName, useTr } from "./kit.jsx";
 
@@ -25,6 +26,7 @@ export function NewBooking({ onDone, close }) {
       <form onSubmit={(e) => { e.preventDefault(); call("/bookings", "POST", b).then((x) => { say(tr("Booking created", "Réservation créée"), true); onDone(x); }, say); }}>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{fields.map((f) => <Field key={f.k} f={f} value={b[f.k]} onChange={(v) => setB((x) => ({ ...x, [f.k]: v }))} />)}</div>
         <div className="mt-5 flex items-center gap-3"><Btn type="submit">{tr("Create", "Créer")}</Btn><Btn tone="plain" onClick={close}>{tr("Close", "Fermer")}</Btn><strong className={typeof price === "object" && price ? "text-clay" : ""}>{typeof price === "number" ? mad(price) : price ? tr("Not available", "Non disponible") : ""}</strong></div>
+        <p className="mt-3 text-sm">{b.email ? tr("The guest receives a confirmation by e-mail.", "Le client reçoit une confirmation par e-mail.") : tr("Without an e-mail address, the guest receives nothing from the site.", "Sans adresse e-mail, le client ne reçoit rien du site.")}</p>
       </form>
     </Box>
   );
@@ -145,6 +147,7 @@ export default function Stay({ id, rooms, close, onChange }) {
       <div className="flex flex-wrap items-center gap-3"><h2 className="text-xl font-bold">{b.name}</h2><Status value={b.status} /><span className="font-mono text-sm">{b.ref}</span><Btn tone="plain" className="ms-auto" onClick={close}>{tr("Close", "Fermer")}</Btn></div>
       {b.status === "REQUESTED" && <p className="mt-2 font-semibold">{b.can.includes("change") ? tr("Place held until", "Place gardée jusqu’au") + " " + new Date(b.hold_until).toLocaleString(lang === "fr" ? "fr-FR" : "en-GB", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : tr("The time to answer has passed: its place may be gone.", "Le délai de réponse est passé : sa place n’est peut-être plus libre.")}</p>}
       {b.doubts.length > 0 && <p className="mt-2 font-semibold text-clay">{tr("Another calendar shows a stay on these nights. Check it before you confirm.", "Un autre calendrier indique un séjour à ces dates. Vérifiez avant de confirmer.")}</p>}
+      {b.late.map((f) => <p key={f.id} className="mt-2 font-semibold text-clay">{f.channel}: <LateCalendar feed={f} /></p>)}
       {b.can.length > 0 && !changing && <div className="mt-4 flex flex-wrap gap-2">{b.can.map((k) => { const [label, tone, go] = BUTTONS[k]; return <Btn key={k} tone={tone} disabled={busy} onClick={go}>{label}</Btn>; })}</div>}
       {!can("money") && b.paid > 0 && b.status === "CONFIRMED" && <p className="mt-3 text-sm">{tr("Money was received: only an administrator can cancel this stay.", "De l’argent a été reçu : seul un administrateur peut annuler ce séjour.")}</p>}
       {changing && <ChangeStay booking={b} rooms={rooms} onSaved={saved} close={() => setChanging(false)} />}

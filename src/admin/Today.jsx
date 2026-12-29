@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { addDays, eachNight } from "../../shared/stay.js";
+import { LateCalendar } from "./errors.jsx";
 import { Box, Btn, call, Head, mad, nameOf, shortDate, useAdmin, useCan, useLoad, useTr } from "./kit.jsx";
 
 const CHECKS = {
@@ -30,14 +31,45 @@ function Bars({ data, format, label, max }) {
   );
 }
 
+const MAIL_PROBLEM = {
+  password: ["The mail server refuses the sign-in name or password (SMTP in the .env file).", "Le serveur d’e-mail refuse l’identifiant ou le mot de passe (SMTP dans le fichier .env)."],
+  unreachable: ["The mail server does not answer.", "Le serveur d’e-mail ne répond pas."],
+};
+/** E-mails that did not leave. The guest has not been told: the team can still call them. */
+function MailTrouble({ mail, reload }) {
+  const tr = useTr();
+  const { open, say } = useAdmin();
+  if (!mail.problem && !mail.late && !mail.failed.length) return null;
+  const act = (m, action, text) => call(`/outbox/${m.id}/${action}`, "POST", {}).then(() => { reload(); say(text, true); }, say);
+  return (
+    <Box className="mb-5 border-2 border-clay" title={tr("E-mails", "E-mails")}>
+      {(mail.problem || mail.late) && <p>{mail.problem && tr(...MAIL_PROBLEM[mail.problem])} {mail.waiting > 0 && tr(`${mail.waiting} e-mail(s) are waiting. The site keeps trying for two days.`, `${mail.waiting} e-mail(s) en attente. Le site réessaie pendant deux jours.`)}</p>}
+      {mail.failed.length > 0 && (
+        <>
+          <p className="mt-1 font-semibold">{tr("These were never sent. Tell the guest yourself, or try again:", "Ceux-ci ne sont jamais partis. Prévenez le client vous-même, ou réessayez :")}</p>
+          <ul className="mt-2 divide-y divide-ink/10">{mail.failed.map((m) => (
+            <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5">
+              <span className="min-w-64 flex-1"><strong>{m.subject}</strong>{m.name && <span className="block">{m.name}{m.phone && <>, <a className="underline" href={`https://wa.me/${m.phone.replace(/\D/g, "")}`} target="_blank" rel="noreferrer">{m.phone}</a></>}</span>}</span>
+              {m.booking_id && <Btn tone="plain" onClick={() => open("bookings", m.booking_id)}>{tr("Open the booking", "Ouvrir la réservation")}</Btn>}
+              <Btn tone="plain" onClick={() => act(m, "again", tr("It will be sent again", "Nouvel essai en cours"))}>{tr("Try again", "Réessayer")}</Btn>
+              <Btn tone="plain" onClick={() => act(m, "aside", tr("Done", "C’est fait"))}>{tr("Dealt with", "C’est réglé")}</Btn>
+            </li>
+          ))}</ul>
+        </>
+      )}
+    </Box>
+  );
+}
+
 /** What needs a look before anything else. Shown only when there is a problem. */
 function Problems({ o }) {
   const tr = useTr();
   const { lang } = useAdmin();
-  if (!o.oversold.length && !o.outside.length) return null;
+  if (!o.oversold.length && !o.outside.length && !o.calendars.length) return null;
   return (
     <Box className="mb-5 border-2 border-clay" title={tr("Check these dates", "Vérifiez ces dates")}>
       <ul className="space-y-1.5">
+        {o.calendars.map((f) => <li key={"f" + f.id}><strong>{f.channel}, {nameOf(f.room, lang)}</strong>: <LateCalendar feed={f} /></li>)}
         {o.oversold.map((x, i) => <li key={"o" + i}><strong>{nameOf(x.room, lang)}</strong>: {tr(`more places taken than exist on ${x.nights} night(s), from ${shortDate(x.first, lang)}. Move a booking or call the platform.`, `plus de places prises que disponibles sur ${x.nights} nuit(s), dès le ${shortDate(x.first, lang)}. Déplacez une réservation ou appelez la plateforme.`)}</li>)}
         {o.outside.map((x) => <li key={x.id}><strong>{nameOf(x.room, lang)}</strong>: {tr(`${x.reason} shows a stay from ${shortDate(x.start, lang)} to ${shortDate(x.end, lang)} that no booking here explains. Look it up on ${x.reason}. The nights stay closed.`, `${x.reason} indique un séjour du ${shortDate(x.start, lang)} au ${shortDate(x.end, lang)} qu’aucune réservation ici n’explique. Vérifiez-le sur ${x.reason}. Ces nuits restent fermées.`)}</li>)}
       </ul>
@@ -86,6 +118,7 @@ export default function Today() {
   return (
     <>
       <Head title={<>{tr("Today", "Aujourd’hui")} <span className="font-normal text-ink/75">{shortDate(o.today, lang)}</span></>}><Btn tone="plain" onClick={() => open("planning")}>{tr("Calendar", "Calendrier")}</Btn><Btn onClick={() => open("bookings", "new")}>{tr("New booking", "Nouvelle réservation")}</Btn></Head>
+      <MailTrouble mail={o.mail} reload={reload} />
       <Problems o={o} />
       <TestMode o={o} setMode={setMode} />
       <ul className="mb-5 grid grid-cols-2 gap-px overflow-hidden rounded bg-foam/25 sm:grid-cols-3 xl:grid-cols-6">{figures.map(([n, label, tab]) => (
@@ -115,7 +148,7 @@ export default function Today() {
         )}
         <Box title={tr("Free tonight", "Libre ce soir")}><ul className="divide-y divide-ink/10">{o.tonight.map((r) => <li key={r.id} className="flex justify-between gap-4 py-2"><span>{nameOf(r.name, lang)}</span><strong>{r.free} / {r.units} {r.kind === "shared" ? tr("beds", "lits") : tr("rooms", "chambres")}</strong></li>)}</ul></Box>
         <Box title="Messages"><p>{o.unread ? <button type="button" className="font-semibold underline" onClick={() => open("messages")}>{o.unread} {tr("unread", "non lus")}</button> : tr("No unread message", "Aucun message non lu")}</p>
-          {(!o.mail.configured || o.mail.waiting > 0) && <p className="mt-2 text-sm font-semibold text-clay">{o.mail.configured ? `${o.mail.waiting} ${tr("e-mails waiting", "e-mails en attente")}` : tr("E-mails are not being sent: no mail account yet.", "Les e-mails ne partent pas : aucun compte relié.")}</p>}</Box>
+          {!o.mail.configured && <p className="mt-2 text-sm font-semibold text-clay">{tr("E-mails are not being sent: no mail account yet.", "Les e-mails ne partent pas : aucun compte relié.")}</p>}</Box>
         </div>
         <Box title={tr("Beds and rooms taken, next 30 nights", "Lits et chambres occupés, 30 prochaines nuits")} className="md:col-span-2 xl:col-span-3"><Bars data={o.occupancy.map((d) => ({ date: d.date, value: Math.round(d.share * 100) }))} max={100} format={(v) => v + " %"} label={tr("Share of beds and rooms", "Part des lits et chambres")} /></Box>
         <Box title={tr("Most viewed pages, 30 days", "Pages les plus vues, 30 jours")}><ul>{o.pages.map((p) => <li key={p.page} className="flex justify-between py-0.5"><span>{p.page}</span><strong>{p.count}</strong></li>)}</ul><p className="mt-3 text-sm">{o.languages.map((l) => `${l.lang.toUpperCase()} ${l.count}`).join(", ")}</p></Box>

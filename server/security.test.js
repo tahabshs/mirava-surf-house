@@ -91,7 +91,7 @@ test("a refused calendar keeps its last known dates and says why", async () => {
   // Written straight into the database, as if it had been saved before this check existed.
   const id = insert("feeds", { room_id: double.id, channel: "Airbnb", url: "https://localhost/x.ics", units: 1, token: "loop" });
   insert("blocks", { room_id: double.id, start: day(90), end: day(92), units: 1, reason: "Airbnb", feed_id: id, uid: "u1" });
-  await syncFeeds(id);
+  await syncFeeds();
   assert.deepEqual([get("SELECT last_error e FROM feeds WHERE id=?", id).e, get("SELECT COUNT(*) n FROM blocks WHERE feed_id=?", id).n], ["private_address", 1]);
   run("DELETE FROM blocks WHERE feed_id=?", id);
   run("DELETE FROM feeds WHERE id=?", id);

@@ -13,8 +13,8 @@ import { activity, eventsOf, logActivity, logEvent } from "./history.js";
 import { actionsFor, cancelBooking, changeContact, changeStay, checkIn, checkOut, confirmBooking, doubtsAbout, markNoShow, movePlaces, planChange, rejectBooking, undoStep } from "./lifecycle.js";
 import { copyDatabase } from "./migrations.js";
 import { correctLine, paymentMethods, paymentsOf, recordPayment, recordRefund } from "./payments.js";
-import { newToken, syncFeeds } from "./ical.js";
-import { flushMail, mailStatus } from "./mail.js";
+import { lateFeeds, newToken, syncFeeds } from "./ical.js";
+import { flushMail, mailReady, mailStatus, setMailAside, tryMailAgain } from "./mail.js";
 import { checkLink } from "./outside.js";
 import { board, changePlace, guestsInPlaces, placesOf } from "./places.js";
 import { report } from "./reports.js";
@@ -89,7 +89,7 @@ const TABLES = {
 /* ---------- settings ---------- */
 const num = (min, max) => (v, k) => (Number.isFinite(Number(v)) && Number(v) >= min && Number(v) <= max ? Number(v) : bad(k));
 const SETTINGS = {
-  minNights: whole(1, 60), minNightsMoroccan: whole(1, 60), depositPercent: whole(0, 100), euroRate: num(1, 100), requestHours: whole(1, 336), idRetentionDays: whole(1, 3650), guestYears: whole(0, 30),
+  minNights: whole(1, 60), minNightsMoroccan: whole(1, 60), depositPercent: whole(0, 100), euroRate: num(1, 100), requestHours: whole(1, 336), idRetentionDays: whole(1, 3650), guestYears: whole(0, 30), reminderDays: whole(0, 30),
   policy: (v, k) => (Array.isArray(v) && v.length && v.length <= 6 ? v.map((p) => ({ days: whole(0, 365)(p.days, k), refund: whole(0, 100)(p.refund, k) })) : bad(k)),
   email: (v, k) => (!v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? String(v).trim() : bad(k)),
   whatsapp: (v) => String(v || "").replace(/\D/g, "").slice(0, 16),
@@ -110,7 +110,7 @@ function checklist() {
     { id: "activities", ok: !waiting("activities"), required: true },
     { id: "email", ok: Boolean(s.email), required: true },
     { id: "company", ok: Boolean(s.company.name && s.company.address && s.company.ice), required: true },
-    { id: "smtp", ok: mailStatus().configured, required: true },
+    { id: "smtp", ok: mailReady(), required: true },
     { id: "siteUrl", ok: Boolean(env.siteUrl), required: true },
     { id: "whatsapp", ok: Boolean(s.whatsapp) },
     { id: "photos", ok: Object.keys(s.photos || {}).length > 0 },
@@ -193,7 +193,7 @@ export function adminRouter() {
     const rooms = all("SELECT * FROM rooms WHERE active=1");
     const beds = rooms.reduce((n, x) => n + x.units, 0);
     res.json({
-      mode: settings().mode, mail: mailStatus(), checklist: can(req.user, "settings") ? checklist() : [], today,
+      mode: settings().mode, mail: mailStatus(), calendars: lateFeeds(), checklist: can(req.user, "settings") ? checklist() : [], today,
       arriving: all(`${brief} AND status='CONFIRMED' AND arrival<=? ORDER BY arrival`, test, today), leaving: all(`${brief} AND status='CHECKED_IN' AND departure<=? ORDER BY departure`, test, today),
       tonight: rooms.map((x) => ({ id: x.id, name: x.name, kind: x.kind, units: x.units, free: freeUnits(x, today, addDays(today, 1)) })),
       confirmed: get("SELECT COUNT(*) n FROM bookings WHERE test=? AND status='CONFIRMED' AND departure>?", test, today).n,
@@ -272,7 +272,7 @@ export function adminRouter() {
   const full = (req, b) => {
     const form = get("SELECT created FROM checkins WHERE booking_id=?", b.id);
     return {
-      ...shown(b), numbered: placeChoices(b), payments: paymentsOf(b.id), methods: paymentMethods(), events: eventsOf(b.id), doubts: doubtsAbout(b),
+      ...shown(b), numbered: placeChoices(b), payments: paymentsOf(b.id), methods: paymentMethods(), events: eventsOf(b.id), doubts: doubtsAbout(b), late: ["REQUESTED", "EXPIRED"].includes(b.status) ? lateFeeds(b.room_id) : [],
       can: actionsFor(b).filter((x) => x !== "cancel" || mayCancel(req, b)), checkin: form ? { created: form.created, open: mayIdentify(req, b) } : null,
     };
   };
@@ -329,7 +329,9 @@ export function adminRouter() {
   /* messages */
   on("get", "/messages", "desk", (_req, res) => res.json(all("SELECT * FROM messages ORDER BY id DESC LIMIT 200")));
   on("post", "/messages/:id/read", "desk", (req, res) => { run("UPDATE messages SET read=1 WHERE id=?", Number(req.params.id) || 0); res.json({ ok: true }); });
-  on("get", "/outbox", "settings", (_req, res) => res.json(all("SELECT id, created, recipient, subject, html, sent, tries, error FROM outbox ORDER BY id DESC LIMIT 100"))); // holds guests' private links
+  on("get", "/outbox", "settings", (_req, res) => res.json(all("SELECT id, created, recipient, subject, html, sent, tries, error, next_try, gave_up FROM outbox ORDER BY id DESC LIMIT 100"))); // holds guests' private links
+  on("post", "/outbox/:id/again", "desk", (req, res) => { tryMailAgain(req.params.id); flushMail(); res.json({ ok: true }); });
+  on("post", "/outbox/:id/aside", "desk", (req, res) => { setMailAside(req.params.id); res.json({ ok: true }); });
 
   /* settings, texts, photos */
   on("get", "/settings", "settings", (_req, res) => { const { seeded, ...s } = settings(); res.json(s); });

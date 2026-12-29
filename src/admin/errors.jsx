@@ -1,3 +1,5 @@
+import { dateTime, useAdmin, useTr } from "./kit.jsx";
+
 /** What the server refused, in words the team understands: [English, Français]. */
 const ERRORS = {
   network: ["No connection.", "Pas de connexion."], password: ["Wrong sign-in name or password.", "Identifiant ou mot de passe incorrect."], too_many: ["Too many tries. Wait 15 minutes.", "Trop d’essais. Attendez 15 minutes."],
@@ -30,3 +32,11 @@ export const calendarProblem = (code, tr) => tr(...(CALENDAR[code] || ["The cale
 
 const FALLBACK = ["That did not work.", "Cela n’a pas fonctionné."];
 export const explain = (error, tr) => tr(...(ERRORS[error?.code] || FALLBACK));
+
+/** A calendar that has not been read for an hour or more, and what to do about it. */
+export function LateCalendar({ feed: f }) {
+  const tr = useTr();
+  const { lang } = useAdmin();
+  const since = f.last_sync ? tr(`not read since ${dateTime(f.last_sync, lang)}.`, `plus lu depuis le ${dateTime(f.last_sync, lang)}.`) : tr("never read so far.", "jamais lu jusqu’ici.");
+  return <>{since} {f.last_error && `${calendarProblem(f.last_error, tr)}.`} {tr(`Its last known dates stay closed. Newer bookings on ${f.channel} are missing here: check there before you confirm.`, `Ses dernières dates connues restent fermées. Les réservations ${f.channel} plus récentes manquent ici : vérifiez là-bas avant de confirmer.`)}</>;
+}

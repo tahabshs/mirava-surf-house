@@ -83,8 +83,8 @@ export function Surf({ copy }) {
         <img src={photo("q")} alt="" className="h-[62svh] w-full object-cover" />
         <div className="absolute inset-0 bg-gradient-to-t from-ink/85 to-transparent to-70%" />
         <div className="gutter absolute inset-x-0 bottom-8 text-foam">
-          <p>{s.now}</p>
-          {now ? <p className="mt-1 flex flex-wrap items-baseline gap-x-6"><bdi className="display h-xl">{formatMetres(now.height, lang)}</bdi><span className="max-w-xs text-lg leading-snug">{t.report.verdict[verdictIndex(now.height)]}</span></p>
+          {surf.status !== "off" && <p>{s.now}</p>}
+          {surf.status === "off" ? null : now ? <p className="mt-1 flex flex-wrap items-baseline gap-x-6"><bdi className="display h-xl">{formatMetres(now.height, lang)}</bdi><span className="max-w-xs text-lg leading-snug">{t.report.verdict[verdictIndex(now.height)]}</span></p>
             : <p className="mt-1 text-xl">{surf.status === "error" ? t.report.error : t.report.loading}</p>}
         </div>
       </div>

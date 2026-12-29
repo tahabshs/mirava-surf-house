@@ -6,14 +6,14 @@ import { env } from "./env.js";
 import { ApiError, availability, byKey, createBooking, fail, guestView, purgeCheckins, quote, saveCheckin, validEmail } from "./bookings.js";
 import { cancelBooking, expireHolds } from "./lifecycle.js";
 import { exportFeed, stayCalendar, syncFeeds } from "./ical.js";
-import { flushMail, mailMessage, mailStatus } from "./mail.js";
+import { flushMail, mailMessage, mailReady, purgeMail, sendReminders } from "./mail.js";
 import { adminRouter, backup, purgePhotos } from "./admin.js";
 import { hasPeople, purgeSessions } from "./accounts.js";
 import { inlineScripts, sameOrigin, securityHeaders } from "./headers.js";
 import { purgeGuests } from "./guests.js";
 import { purgeActivity } from "./history.js";
 import { limit, visitorOf } from "./limits.js";
-import { publicSite, renderHtml, sitemap } from "./site.js";
+import { publicSite, renderHtml, sitemap, wavesAllowed } from "./site.js";
 import { fetchWaves } from "../shared/waves.js";
 import { addDays, isDate, nightsBetween, todayInMorocco } from "../shared/stay.js";
 import { parsePath } from "../shared/pages.js";
@@ -21,11 +21,13 @@ import { parsePath } from "../shared/pages.js";
 const COAST = { lat: 30.51, lon: -9.7 }; // just offshore of Tamraght
 let waves = null;
 let wavesLoading = null;
+let wavesFailed = 0;
 /** One forecast request serves every visitor for 15 minutes. */
 async function getWaves() {
+  if (!wavesAllowed()) fail("waves_off", 404);
   if (waves && Date.now() - waves.saved < 15 * 6e4) return waves;
-  wavesLoading ||= fetchWaves(COAST, env.waveKey).then((w) => (waves = w)).finally(() => { wavesLoading = null; });
-  try { return await wavesLoading; } catch (error) {
+  if (Date.now() - wavesFailed > 6e4) wavesLoading ||= fetchWaves(COAST, env.waveKey).then((w) => (waves = w)).catch((error) => { wavesFailed = Date.now(); throw error; }).finally(() => { wavesLoading = null; });
+  try { return await (wavesLoading || fail("waves", 503)); } catch (error) {
     if (waves && Date.now() - waves.saved < 6 * 36e5) return waves; // slightly old beats nothing
     throw error;
   }
@@ -49,7 +51,7 @@ export function createApp({ dist } = {}) {
 
   api.get("/site", limit(120, 5), (_req, res) => res.set("Cache-Control", "no-store").json(publicSite()));
   api.get("/waves", limit(60, 5), async (_req, res) => {
-    const w = await getWaves().catch(() => fail("waves", 503));
+    const w = await getWaves().catch((error) => { throw error instanceof ApiError ? error : new ApiError("waves", 503); });
     res.set("Cache-Control", "public, max-age=300").json(w);
   });
   api.get("/availability", limit(120, 5), (req, res) => {
@@ -79,7 +81,7 @@ export function createApp({ dist } = {}) {
     const rows = Object.fromEntries(Object.entries(fields).slice(0, 20).map(([k, v]) => [String(k).slice(0, 80), String(v).slice(0, 4000)]));
     const message = { subject: String(subject || "Message").replace(/[\r\n]+/g, " ").slice(0, 200), email: String(email), fields: rows };
     insert("messages", { ...message, created: now() });
-    const emailed = mailStatus().configured && Boolean(settings().email);
+    const emailed = mailReady() && Boolean(settings().email);
     if (emailed) { mailMessage(message); flushMail(); }
     res.json({ stored: true, emailed });
   });
@@ -127,9 +129,9 @@ export function startJobs() {
   mkdirSync(path.join(env.dataDir, "backups"), { recursive: true });
   if (!hasPeople()) console.log('\n  Nobody can open the back office yet. Create the first account:\n  npm run owner <sign-in name> "<full name>"\n');
   const safely = (work) => async () => { try { await work(); } catch (error) { console.error(error); } };
-  const daily = safely(() => { purgeCheckins(); purgeSessions(); purgeActivity(); purgeGuests(); purgePhotos(); if (!existsSync(path.join(env.dataDir, "backups", `mirava-${todayInMorocco()}.db`))) backup(); });
+  const daily = safely(() => { purgeCheckins(); purgeSessions(); purgeActivity(); purgeGuests(); purgeMail(); purgePhotos(); if (!existsSync(path.join(env.dataDir, "backups", `mirava-${todayInMorocco()}.db`))) backup(); });
   const timers = [
-    setInterval(safely(() => { expireHolds(); return flushMail(); }), 3e4),
+    setInterval(safely(() => { expireHolds(); sendReminders(); return flushMail(); }), 3e4),
     setInterval(safely(() => syncFeeds()), 15 * 6e4),
     setInterval(daily, 36e5),
   ];

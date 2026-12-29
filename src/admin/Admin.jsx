@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Admin as Context, AskDialog, call } from "./kit.jsx";
-import { explain } from "./errors.js";
+import { explain } from "./errors.jsx";
 import Board from "./Board.jsx";
 import Bookings from "./Bookings.jsx";
 import Calendar from "./Calendar.jsx";

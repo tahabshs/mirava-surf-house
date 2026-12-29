@@ -109,7 +109,7 @@ export default function SurfReport({ surf }) {
               </div>
             )}
           </div>
-          <p className="mt-8 max-w-md text-sm text-ink/75">{r.note}</p>
+          <p className="mt-8 max-w-md text-sm text-ink/75">{r.note.split("Open-Meteo").flatMap((part, i) => (i ? [<a key={i} href="https://open-meteo.com" target="_blank" rel="noreferrer" className="underline">Open-Meteo</a>, part] : [part]))}</p>
         </div>
         <Forecast hours={hours || RESTING} live={Boolean(hours)} index={Math.min(index, (hours || RESTING).length - 1)} onIndex={setIndex} />
       </div>

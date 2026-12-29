@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { SITE } from "../config/site.js";
-import { fetchWaves } from "../../shared/waves.js";
 import { api, site } from "./site.js";
 import { stage } from "./stage.js";
 
@@ -12,15 +10,16 @@ async function load() {
     const hit = JSON.parse(sessionStorage.getItem(KEY));
     if (hit && Date.now() - hit.saved < FRESH) return hit;
   } catch { /* storage unavailable: just fetch */ }
-  const report = site.online ? await api("/waves") : await fetchWaves(SITE.coast);
+  const report = await api("/waves");
   try { sessionStorage.setItem(KEY, JSON.stringify(report)); } catch { /* ignore */ }
   return report;
 }
 
-/** Live conditions: { status: "loading" | "ready" | "error", report, retry } */
+/** Live conditions: { status: "loading" | "ready" | "error" | "off", report, retry }. "off": this site has no forecast to show. */
 export function useSurfReport() {
-  const [state, set] = useState({ status: "loading", report: null });
+  const [state, set] = useState({ status: site.waves ? "loading" : "off", report: null });
   const run = useCallback(() => {
+    if (!site.waves) return undefined;
     let live = true;
     set({ status: "loading", report: null });
     load().then(

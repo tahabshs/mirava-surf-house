@@ -7,7 +7,6 @@ export const SITE = {
   contactEmail: site.contact.email || import.meta.env.VITE_CONTACT_EMAIL || "",
   phone: site.contact.phone || "",
   mapsQuery: "Tisaliouine, Tamraght, Aourir, Agadir, Morocco",
-  coast: { lat: 30.51, lon: -9.7 }, // point just offshore, used for the live surf report
 };
 export const hasWhatsApp = Boolean(SITE.whatsappNumber)
 export const waLink = (msg) => `https://wa.me/${SITE.whatsappNumber}?text=${encodeURIComponent(msg)}`
